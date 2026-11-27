@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.bin
+.DS_Store
+# macOS metadata files created on exFAT/FAT drives
+._*
+.vite/
