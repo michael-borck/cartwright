@@ -12,7 +12,8 @@
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "licenses": "node scripts/licenses.mjs"
+    "licenses": "node scripts/licenses.mjs",
+    "build:site": "npm run build && node scripts/site.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

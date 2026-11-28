@@ -2,17 +2,23 @@
 
 Make Atari 2600 games in your browser, without writing code.
 
-Draw a player, paint a screen, press **Play**, and your game runs on an emulated
-2600 right next to the editor. **Download ROM** gives you a real cartridge file
-that works in [Stella](https://stella-emu.github.io/) or on a real console
-with a flash cartridge.
+**[Try it in your browser](https://michael-borck.github.io/cartwright/app/)**, or see the
+[project page](https://michael-borck.github.io/cartwright/).
+
+[![Cartwright: a sprite editor beside a running Atari 2600 game](site/img/app.png)](https://michael-borck.github.io/cartwright/)
+
+Draw two sprites, paint a screen, set some rules, press **Play**, and your game
+runs on an emulated 2600 right next to the editor. **Download ROM** gives you a
+real 4K cartridge file, the kind that emulators such as
+[Stella](https://stella-emu.github.io/) and flash cartridges for the original
+console load.
 
 > **Status: early prototype.** Today you can draw two sprites, paint the
 > background, place everything on the screen, and build a small game from
 > "when ... then ..." rule cards with score, lives and sound. An optional AI
 > helper turns a description into a starting game.
 
-## Try it
+## Run it on your own computer
 
 You need [Node.js](https://nodejs.org/) 20 or later.
 
@@ -30,6 +36,11 @@ Then open the address it prints (usually http://localhost:5173). Press
 | `npm run build` | Build a static site into `dist/` (works from any web server, or inside Tauri/Electron) |
 | `npm test` | Build real games, play them in a headless emulator and check the pixels |
 | `npm run check` | Type-check |
+| `npm run build:site` | Build the app and assemble the public site (landing page plus app) into `_site/` |
+
+The public site is published by GitHub Actions on every push to `main`
+(`.github/workflows/pages.yml`): the landing page comes from `site/`, and the
+app is served under `/app/`.
 
 ## How it works
 

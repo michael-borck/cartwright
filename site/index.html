@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cartwright: make Atari 2600 games without writing code</title>
+    <meta name="description" content="Draw sprites, set rules, press Play. Cartwright makes real Atari 2600 games in your browser, with no code and nothing to install. Free and open source." />
+    <meta property="og:title" content="Cartwright: make Atari 2600 games without writing code" />
+    <meta property="og:description" content="Draw sprites, set rules, press Play. Real Atari 2600 games, made in your browser. Free and open source." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://michael-borck.github.io/cartwright/" />
+    <meta property="og:image" content="https://michael-borck.github.io/cartwright/img/app.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <style>
+      :root {
+        --bg: #f6f3ee;
+        --surface: #ffffff;
+        --surface-2: #f0ece4;
+        --border: #ddd6ca;
+        --text: #1f1b16;
+        --muted: #6b6257;
+        --accent: #d9590b;
+        --accent-text: #ffffff;
+        color-scheme: light;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #17140f;
+          --surface: #211d17;
+          --surface-2: #2b261e;
+          --border: #3a332a;
+          --text: #f1ebe2;
+          --muted: #a89d8f;
+          --accent: #f07a2b;
+          --accent-text: #1a1209;
+          color-scheme: dark;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        font-size: 17px;
+        line-height: 1.55;
+      }
+      a {
+        color: var(--accent);
+      }
+      .wrap {
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 0 20px;
+      }
+      /* The four sunset stripes from the logo, as a band across the top. */
+      .stripes {
+        height: 12px;
+        background: linear-gradient(180deg, #c2410c 0 25%, #ea580c 25% 50%, #f59e0b 50% 75%, #facc15 75%);
+      }
+      header.top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 18px 0;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 700;
+        font-size: 20px;
+        color: var(--text);
+        text-decoration: none;
+      }
+      .logo {
+        width: 24px;
+        height: 24px;
+        border-radius: 5px;
+        background: linear-gradient(180deg, #c2410c 0 25%, #ea580c 25% 50%, #f59e0b 50% 75%, #facc15 75%);
+      }
+      nav a {
+        color: var(--muted);
+        text-decoration: none;
+        font-size: 15px;
+        margin-left: 18px;
+      }
+      nav a:hover {
+        color: var(--text);
+      }
+      .hero {
+        padding: 44px 0 28px;
+        text-align: center;
+      }
+      h1 {
+        font-size: clamp(34px, 6vw, 58px);
+        line-height: 1.08;
+        letter-spacing: -0.02em;
+        margin: 0 auto 18px;
+        max-width: 20ch;
+        text-wrap: balance;
+      }
+      .lede {
+        font-size: clamp(17px, 2.2vw, 21px);
+        color: var(--muted);
+        max-width: 56ch;
+        margin: 0 auto 28px;
+      }
+      .cta {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 12px;
+      }
+      .button {
+        display: inline-block;
+        padding: 14px 26px;
+        border-radius: 10px;
+        font-weight: 650;
+        font-size: 18px;
+        text-decoration: none;
+        border: 1px solid var(--border);
+        color: var(--text);
+        background: var(--surface);
+      }
+      .button.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--accent-text);
+      }
+      .button:hover {
+        filter: brightness(1.06);
+      }
+      .button:focus-visible,
+      a:focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 3px;
+      }
+      .fine {
+        margin-top: 14px;
+        font-size: 14px;
+        color: var(--muted);
+      }
+      .shot {
+        margin: 36px auto 0;
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        overflow: hidden;
+        box-shadow: 0 18px 50px rgb(0 0 0 / 0.16);
+        background: var(--surface);
+      }
+      .shot img,
+      .card img {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      section {
+        padding: 56px 0 8px;
+      }
+      h2 {
+        font-size: clamp(26px, 3.6vw, 34px);
+        letter-spacing: -0.01em;
+        margin: 0 0 10px;
+      }
+      .sub {
+        color: var(--muted);
+        max-width: 62ch;
+        margin: 0 0 26px;
+      }
+      .steps {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 18px;
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+      .card .pic {
+        background: var(--surface-2);
+        border-bottom: 1px solid var(--border);
+        aspect-ratio: 16 / 10;
+        overflow: hidden;
+      }
+      .card .pic img {
+        height: 100%;
+        object-fit: cover;
+        object-position: top left;
+      }
+      .card .pic.tv img {
+        object-fit: contain;
+        object-position: center;
+        background: #000;
+      }
+      .card .body {
+        padding: 16px 18px 20px;
+      }
+      .card h3 {
+        margin: 0 0 6px;
+        font-size: 19px;
+      }
+      .card p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 16px;
+      }
+      .num {
+        color: var(--accent);
+        font-weight: 700;
+      }
+      .facts {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+        gap: 22px 28px;
+      }
+      .facts h3 {
+        margin: 0 0 4px;
+        font-size: 18px;
+      }
+      .facts p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 16px;
+      }
+      .honest {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-left: 5px solid var(--accent);
+        border-radius: 12px;
+        padding: 18px 22px;
+      }
+      .honest ul {
+        margin: 8px 0 0;
+        padding-left: 20px;
+        color: var(--muted);
+      }
+      .closing {
+        text-align: center;
+        padding: 64px 0 24px;
+      }
+      footer {
+        border-top: 1px solid var(--border);
+        margin-top: 48px;
+        padding: 24px 0 40px;
+        font-size: 14px;
+        color: var(--muted);
+      }
+      footer a {
+        color: inherit;
+        margin-right: 16px;
+      }
+      footer p {
+        margin: 8px 0 0;
+      }
+      @media (max-width: 560px) {
+        nav a.optional {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stripes" aria-hidden="true"></div>
+    <div class="wrap">
+      <header class="top">
+        <a class="brand" href="./"><span class="logo" aria-hidden="true"></span>Cartwright</a>
+        <nav>
+          <a class="optional" href="#how">How it works</a>
+          <a class="optional" href="#credits">Credits</a>
+          <a href="https://github.com/michael-borck/cartwright">GitHub</a>
+        </nav>
+      </header>
+
+      <main>
+        <div class="hero">
+          <h1>Make Atari 2600 games without writing code</h1>
+          <p class="lede">
+            Draw your sprites, paint a screen, and say what happens with simple rule cards.
+            Press Play and your game runs on an emulated 1977 console, right in the page.
+          </p>
+          <div class="cta">
+            <a class="button primary" href="./app/">Try it in your browser</a>
+            <a class="button" href="https://github.com/michael-borck/cartwright">See the source</a>
+          </div>
+          <p class="fine">Free and open source. Nothing to install, no account. Best on a computer with a keyboard.</p>
+          <div class="shot">
+            <img src="./img/app.png" width="2560" height="1600" alt="Cartwright in a browser: a sprite editor on the left, and on the right a running Atari 2600 game with a yellow figure, a red ghost, blue walls, three lives and a score." />
+          </div>
+        </div>
+
+        <section id="how">
+          <h2>From a blank screen to a game</h2>
+          <p class="sub">You never see a line of code unless you want to. Cartwright writes it for you from what you draw and the rules you choose.</p>
+          <div class="steps">
+            <div class="card">
+              <div class="pic"><img src="./img/screen.png" width="1639" height="1052" loading="lazy" alt="The screen editor: a grid of blocks with blue walls, and the two sprites shown where they start." /></div>
+              <div class="body">
+                <h3><span class="num">1.</span> Draw</h3>
+                <p>Paint two sprites pixel by pixel and build the screen from chunky blocks, in the console's own 128 colours. Click where each sprite starts.</p>
+              </div>
+            </div>
+            <div class="card">
+              <div class="pic"><img src="./img/rules.png" width="1639" height="1746" loading="lazy" alt="Rule cards reading: when the player touches Ghost, then lose a life, and play a sound, and send the player back to the start." /></div>
+              <div class="body">
+                <h3><span class="num">2.</span> Set the rules</h3>
+                <p>"When the player touches the ghost, lose a life and play a sound." Rules are cards you fill in from drop-downs: score, lives, timers, sounds, game over.</p>
+              </div>
+            </div>
+            <div class="card">
+              <div class="pic tv"><img src="./img/tv.png" width="1040" height="780" loading="lazy" alt="The game running: a yellow figure and a red ghost in a blue walled room, with three lives and a score of zero below." /></div>
+              <div class="body">
+                <h3><span class="num">3.</span> Play</h3>
+                <p>Your game is built in under a second and runs beside the editor. Change something and it updates. Download the ROM to take it to another emulator.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section>
+          <h2>What makes it different</h2>
+          <p class="sub">The Atari 2600 has 128 bytes of memory and draws the picture one line at a time as the TV beam passes. Programming it is famously hard. Cartwright hides the hard part and keeps the fun part.</p>
+          <div class="facts">
+            <div>
+              <h3>A real cartridge</h3>
+              <p>What you download is a genuine 4K Atari 2600 ROM, not a lookalike: the same kind of file that emulators such as Stella, and flash cartridges for the original console, load.</p>
+            </div>
+            <div>
+              <h3>It can't break the picture</h3>
+              <p>Cartwright builds on batari Basic's proven display code, and its tests play real games to check that every frame keeps perfect time, so the picture stays steady.</p>
+            </div>
+            <div>
+              <h3>An optional AI helper</h3>
+              <p>Describe a game in your own words and a model sets up a starting point. Use Claude with your own key, or a model running on your own computer.</p>
+            </div>
+            <div>
+              <h3>Learn as you go</h3>
+              <p>One click shows the batari Basic code Cartwright wrote, with comments in plain words. Meters show how much of the console's tiny memory you have used.</p>
+            </div>
+            <div>
+              <h3>Private by design</h3>
+              <p>Everything runs in your browser. Your game is saved on your own computer, and nothing is uploaded unless you choose to use an AI service.</p>
+            </div>
+            <div>
+              <h3>Free, and open</h3>
+              <p>Cartwright is free software under the GPL. Read it, change it, and send improvements back.</p>
+            </div>
+          </div>
+        </section>
+
+        <section>
+          <div class="honest">
+            <h2 style="font-size: 22px; margin-bottom: 4px">An honest note: it is early</h2>
+            <p style="margin: 0; color: var(--muted)">Cartwright is a young project. Today it makes single-screen games with a player, one other sprite, walls, score, lives and sound effects. Not yet:</p>
+            <ul>
+              <li>shooting, more than two sprites, or more than one screen</li>
+              <li>music and title screens</li>
+              <li>touch controls for phones</li>
+              <li>saving a game as a file (it stays in your browser for now)</li>
+            </ul>
+          </div>
+        </section>
+
+        <section id="credits">
+          <h2>On the shoulders of giants</h2>
+          <p class="sub">
+            Cartwright is a thin layer over decades of other people's work:
+            <a href="https://github.com/batari-Basic/batari-Basic">batari Basic</a> by Fred Quimby and contributors,
+            the <a href="https://github.com/dasm-assembler/dasm">DASM</a> assembler,
+            <a href="https://github.com/haroldo-ok/batari-basic-js">batari-basic-js</a> by Haroldo O. Pinheiro,
+            the <a href="https://github.com/6502ts/6502.ts">6502.ts</a> emulator by Christian Speckner,
+            and a homebrew community that has been working out how to program this machine, and writing it down, since 1995.
+          </p>
+          <p class="sub"><a href="https://github.com/michael-borck/cartwright/blob/main/ACKNOWLEDGEMENTS.md">Read the full credits and a short history of the scene.</a></p>
+        </section>
+
+        <div class="closing">
+          <h2>Your first game is a few minutes away</h2>
+          <p class="sub" style="margin: 0 auto 24px">It opens with a small game already made. Change the ghost, move a wall, and press Play.</p>
+          <div class="cta">
+            <a class="button primary" href="./app/">Try it in your browser</a>
+          </div>
+        </div>
+      </main>
+
+      <footer>
+        <a href="https://github.com/michael-borck/cartwright">Source code</a>
+        <a href="https://github.com/michael-borck/cartwright/blob/main/ACKNOWLEDGEMENTS.md">Credits and history</a>
+        <a href="./app/third-party-licenses.txt">Licences of the software inside</a>
+        <a href="https://github.com/michael-borck/cartwright/issues">Report a problem</a>
+        <p>Cartwright is free software under the GNU General Public License, version 3.</p>
+        <p>Atari and Atari 2600 are trademarks of Atari Interactive, Inc. Cartwright is not affiliated with or endorsed by Atari.</p>
+      </footer>
+    </div>
+  </body>
+</html>
