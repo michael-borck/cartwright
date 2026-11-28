@@ -48,7 +48,7 @@
 >
   <canvas bind:this={canvas}></canvas>
   {#if !running}
-    <p class="hint">Press <strong>Play</strong> to build your game and run it here.</p>
+    <p class="hint"><span>Press <strong>Play</strong> to build your game and run it here.</span></p>
   {:else if !focused}
     <p class="hint overlay">Click the screen to control the game</p>
   {/if}

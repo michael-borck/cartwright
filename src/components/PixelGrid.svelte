@@ -9,8 +9,10 @@
     cellWidth: number;
     cellHeight: number;
     label: string;
+    /** When set, clicking a cell calls this instead of painting. */
+    onpick?: (row: number, col: number) => void;
   }
-  let { rows = $bindable(), onColor, offColor, cellWidth, cellHeight, label }: Props = $props();
+  let { rows = $bindable(), onColor, offColor, cellWidth, cellHeight, label, onpick }: Props = $props();
 
   let painting = $state(false);
   let paintValue = true;
@@ -24,6 +26,10 @@
   function down(event: PointerEvent) {
     const cell = cellAt(event);
     if (!cell) return;
+    if (onpick) {
+      onpick(cell.r, cell.c);
+      return;
+    }
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     painting = true;
     paintValue = !rows[cell.r][cell.c];
@@ -47,6 +53,7 @@
 
 <div
   class="grid"
+  class:picking={!!onpick}
   role="grid"
   aria-label={label}
   tabindex="-1"
@@ -85,6 +92,9 @@
     touch-action: none;
     user-select: none;
     cursor: crosshair;
+  }
+  .grid.picking {
+    cursor: pointer;
   }
   .cell {
     width: var(--cw);

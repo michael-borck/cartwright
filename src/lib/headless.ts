@@ -13,13 +13,23 @@ export interface Frame {
 }
 
 export type Direction = 'left' | 'right' | 'up' | 'down';
+export type Button = Direction | 'fire';
+
+/** An NTSC frame is exactly 262 scanlines; more means the game logic ran out of time. */
+export const NTSC_SCANLINES = 262;
+/** The emulator's clock unit: 228 colour clocks per scanline. */
+const CLOCKS_PER_SCANLINE = 228;
 
 export interface HeadlessGame {
   /** Run until `count` more frames have been drawn; returns the last one. */
   runFrames(count: number): Frame;
-  /** Hold (or release) a joystick direction on joystick 0. */
-  hold(direction: Direction, pressed?: boolean): void;
+  /** Hold (or release) a joystick direction or the fire button on joystick 0. */
+  hold(button: Button, pressed?: boolean): void;
   releaseAll(): void;
+  /** Longest frame seen so far, in scanlines (262 when the game keeps time). */
+  longestFrame(): number;
+  /** Shortest frame seen so far, in scanlines. */
+  shortestFrame(): number;
 }
 
 export async function startHeadless(rom: Uint8Array): Promise<HeadlessGame> {
@@ -46,8 +56,20 @@ export async function startHeadless(rom: Uint8Array): Promise<HeadlessGame> {
     };
     return surface;
   });
+  // Scanlines are counted by stepping the emulator one scanline at a time.
+  let lineNow = 0;
+  let lineAtLastFrame = 0;
+  let longest = 0;
+  let shortest = Infinity;
   video.newFrame.addHandler((surface) => {
     frames++;
+    // Skip the first few frames while the console starts up.
+    if (frames > 3) {
+      const lines = lineNow - lineAtLastFrame;
+      if (lines > longest) longest = lines;
+      if (lines < shortest) shortest = lines;
+    }
+    lineAtLastFrame = lineNow;
     last = { width, height, pixels: new Uint32Array(surface.getBuffer() as Uint32Array) };
   });
   board.boot();
@@ -58,24 +80,29 @@ export async function startHeadless(rom: Uint8Array): Promise<HeadlessGame> {
     right: joystick.getRight(),
     up: joystick.getUp(),
     down: joystick.getDown(),
+    fire: joystick.getFire(),
   };
 
   return {
     runFrames(count) {
       const target = frames + count;
-      // About 20,000 CPU cycles per frame; give up after 4x that per frame.
-      for (let guard = 0; frames < target && guard < count * 4 + 10; guard++) {
-        board.tick(20_000);
+      // Give up if a frame takes more than four times as long as it should.
+      const limit = lineNow + (count + 2) * NTSC_SCANLINES * 4;
+      while (frames < target && lineNow < limit) {
+        board.tick(CLOCKS_PER_SCANLINE);
+        lineNow++;
       }
       if (!last || frames < target) throw new Error('The game stopped producing frames.');
       return last;
     },
-    hold(direction, pressed = true) {
-      switches[direction].toggle(pressed);
+    hold(button, pressed = true) {
+      switches[button].toggle(pressed);
     },
     releaseAll() {
       for (const s of Object.values(switches)) s.toggle(false);
     },
+    longestFrame: () => longest,
+    shortestFrame: () => shortest,
   };
 }
 

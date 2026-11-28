@@ -101,6 +101,16 @@ input {
   border-radius: 8px;
 }
 
+select {
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 5px 8px;
+}
+
 input[type='checkbox'],
 input[type='range'] {
   accent-color: var(--accent);

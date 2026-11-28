@@ -9,6 +9,9 @@ export const PLAYFIELD_HEIGHT = 11;
 export const SPRITE_WIDTH = 8;
 export const SPRITE_MAX_HEIGHT = 16;
 
+/** Lives are drawn as pips beside the score; four fit. */
+export const MAX_LIVES = 4;
+
 export interface Sprite {
   /** Rows from top to bottom; each row has SPRITE_WIDTH pixels. */
   rows: boolean[][];
@@ -24,16 +27,129 @@ export interface Player {
   speed: number;
 }
 
+/** How the second sprite moves on its own. */
+export type Behavior = 'still' | 'chase' | 'patrol-h' | 'patrol-v';
+export type Pace = 'slow' | 'medium' | 'fast';
+
+/** The second sprite: an enemy, a coin, a key... whatever the rules make it. */
+export interface Enemy {
+  enabled: boolean;
+  /** Shown in rule cards, e.g. "Ghost" or "Coin". */
+  name: string;
+  sprite: Sprite;
+  startX: number;
+  startY: number;
+  behavior: Behavior;
+  pace: Pace;
+}
+
+export type TriggerType = 'touch' | 'fire' | 'timer' | 'no-lives';
+export type ActionType =
+  | 'score'
+  | 'lose-life'
+  | 'player-home'
+  | 'enemy-home'
+  | 'enemy-random'
+  | 'sound'
+  | 'game-over';
+export type SoundName = 'beep' | 'coin' | 'zap' | 'boom';
+
+/** "When ..." Every field is always present so forms can bind to it. */
+export interface Trigger {
+  type: TriggerType;
+  /** Only used by the timer trigger. */
+  seconds: number;
+}
+
+/** "... then". Fields a given action doesn't use are ignored. */
+export interface Action {
+  type: ActionType;
+  /** Only used by the score action. */
+  points: number;
+  /** Only used by the sound action. */
+  sound: SoundName;
+}
+
+export interface Rule {
+  id: string;
+  when: Trigger;
+  then: Action[];
+}
+
 export interface Project {
-  schema: 1;
+  schema: 2;
   name: string;
   backgroundColor: number;
   playfieldColor: number;
   /** PLAYFIELD_HEIGHT rows of PLAYFIELD_WIDTH blocks. */
   playfield: boolean[][];
-  /** When true the player can't move through the playfield. */
+  /** When true, sprites can't move through the playfield. */
   solidWalls: boolean;
   player: Player;
+  enemy: Enemy;
+  /** Lives at the start of a game (0 = this game doesn't use lives). */
+  lives: number;
+  scoreColor: number;
+  rules: Rule[];
+}
+
+export const TRIGGER_TYPES: TriggerType[] = ['touch', 'fire', 'timer', 'no-lives'];
+export const ACTION_TYPES: ActionType[] = [
+  'score',
+  'lose-life',
+  'player-home',
+  'enemy-home',
+  'enemy-random',
+  'sound',
+  'game-over',
+];
+export const SOUND_NAMES: SoundName[] = ['beep', 'coin', 'zap', 'boom'];
+export const SCORE_STEPS = [1, 5, 10, 25, 50, 100];
+
+let nextId = 1;
+export function newId(): string {
+  return `r${Date.now().toString(36)}${(nextId++).toString(36)}`;
+}
+
+export function newAction(type: ActionType = 'score'): Action {
+  return { type, points: 10, sound: 'beep' };
+}
+
+export function newRule(type: TriggerType = 'touch'): Rule {
+  return { id: newId(), when: { type, seconds: 1 }, then: [newAction()] };
+}
+
+/** Rule text, shared by the editor and the generated code's comments. */
+export function describeTrigger(trigger: Trigger, enemyName: string): string {
+  switch (trigger.type) {
+    case 'touch':
+      return `the player touches ${enemyName}`;
+    case 'fire':
+      return 'the fire button is pressed';
+    case 'timer':
+      return trigger.seconds === 1 ? 'every second' : `every ${trigger.seconds} seconds`;
+    case 'no-lives':
+      return 'there are no lives left';
+  }
+}
+
+export function describeAction(action: Action, enemyName: string): string {
+  switch (action.type) {
+    case 'score':
+      return `add ${action.points} to the score`;
+    case 'lose-life':
+      return 'lose a life';
+    case 'player-home':
+      return 'send the player back to the start';
+    case 'enemy-home':
+      return `send ${enemyName} back to its start`;
+    case 'enemy-random':
+      return `move ${enemyName} to a random place`;
+    case 'sound':
+      return `play the ${action.sound} sound`;
+    case 'game-over':
+      return 'end the game';
+  }
 }
 
 function parseRows(picture: string): boolean[][] {
@@ -43,10 +159,10 @@ function parseRows(picture: string): boolean[][] {
     .map((line) => [...line.trim()].map((ch) => ch === 'X'));
 }
 
-/** A starter project: a small figure inside a walled room. */
+/** A starter project: dodge the ghost for as long as you can. */
 export function defaultProject(): Project {
   return {
-    schema: 1,
+    schema: 2,
     name: 'My first game',
     backgroundColor: 0x00,
     playfieldColor: 0x84,
@@ -76,10 +192,54 @@ X.XXXX.X
 ..X..X..
 .XX..XX.`),
       },
-      startX: 77,
-      startY: 50,
+      startX: 33,
+      startY: 44,
       speed: 1,
     },
+    enemy: {
+      enabled: true,
+      name: 'Ghost',
+      sprite: {
+        color: 0x46,
+        rows: parseRows(`
+..XXXX..
+.XXXXXX.
+XX.XX.XX
+XX.XX.XX
+XXXXXXXX
+XXXXXXXX
+XXXXXXXX
+X.XX.XX.`),
+      },
+      startX: 121,
+      startY: 44,
+      behavior: 'chase',
+      pace: 'medium',
+    },
+    lives: 3,
+    scoreColor: 0x0e,
+    rules: [
+      {
+        id: 'starter-caught',
+        when: { type: 'touch', seconds: 1 },
+        then: [
+          { type: 'lose-life', points: 10, sound: 'beep' },
+          { type: 'sound', points: 10, sound: 'boom' },
+          { type: 'player-home', points: 10, sound: 'beep' },
+          { type: 'enemy-home', points: 10, sound: 'beep' },
+        ],
+      },
+      {
+        id: 'starter-survive',
+        when: { type: 'timer', seconds: 1 },
+        then: [{ type: 'score', points: 10, sound: 'beep' }],
+      },
+      {
+        id: 'starter-over',
+        when: { type: 'no-lives', seconds: 1 },
+        then: [{ type: 'game-over', points: 10, sound: 'beep' }],
+      },
+    ],
   };
 }
 

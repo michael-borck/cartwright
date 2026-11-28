@@ -7,9 +7,10 @@ Draw a player, paint a screen, press **Play**, and your game runs on an emulated
 that works in [Stella](https://stella-emu.github.io/) or on a real console
 with a flash cartridge.
 
-> **Status: early prototype.** Today you can draw one player sprite, paint the
-> background, pick colours and speed, and walk around with solid walls. Game
-> rules, enemies, sound and an AI helper are on the way (see the roadmap).
+> **Status: early prototype.** Today you can draw two sprites, paint the
+> background, place everything on the screen, and build a small game from
+> "when ... then ..." rule cards with score, lives and sound. An AI helper and
+> more kinds of game are on the way (see the roadmap).
 
 ## Try it
 
@@ -47,22 +48,28 @@ what you draw ──► batari Basic code ──► batari Basic compiler ──
   workers, so there's nothing to install and nothing is sent to a server.
 - **Tests play the game.** `src/lib/headless.ts` runs a ROM in the emulator
   without a window and reads the screen. The tests use it to check that sprites
-  are the right way up, the joystick moves the player, and walls really stop it.
+  are the right way up, walls really stop them, rules fire when they should,
+  and every frame takes exactly 262 scanlines (so the picture never rolls).
 
 ## Roadmap
 
-1. **Rule cards**: "when the player touches the enemy, lose a life", built from
-   drop-downs instead of code.
-2. A second player sprite, missiles and the ball; score and lives.
-3. Sound effects and simple music.
-4. Several screens (rooms) and a title screen.
-5. Meters for memory (128 bytes!) and per-frame time, next to the cartridge-space meter.
-6. An AI helper that turns "a maze game where a ghost chases you" into a
-   starting project and explains what it made.
-7. Desktop app (Tauri) and saving projects as files.
+Done so far: sprite and screen editors, solid walls, a second sprite that can
+chase or patrol, rule cards (touch, fire button, timers, lives running out),
+score, lives, sound effects, and meters for cartridge space and game memory.
 
-The original idea, an assembly code generator with a cycle checker, is in
-[docs/](docs/). It may return later as an "advanced" engine.
+Next, in order:
+
+1. An AI helper inside the app that turns "a maze game where a ghost chases
+   you" into a starting project and explains what it made. Bring your own key
+   (Anthropic, or any OpenAI-compatible endpoint, which includes local Ollama).
+2. Desktop app (Tauri), saving projects as files, and an MCP server so your own
+   AI assistant can drive Cartwright.
+3. More game: shooting, more rule types, several screens, a title screen, music.
+
+Ideas parked for later, with the reasoning behind them, are in
+[docs/IDEAS.md](docs/IDEAS.md). The original idea, an assembly code generator
+with a cycle checker, is also in [docs/](docs/). It may return as an
+"advanced" engine.
 
 ## Credits and licence
 

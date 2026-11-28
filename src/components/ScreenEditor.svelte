@@ -1,0 +1,129 @@
+<script lang="ts">
+  // Paints the playfield and places the sprites' starting positions on it.
+  // The sprites are drawn on top at their true size, so what you see here is
+  // where they will be when the game starts.
+  import PixelGrid from './PixelGrid.svelte';
+  import { cellForPosition, positionForCell, spriteHeight, X_MAX, Y_MAX } from '../lib/codegen';
+  import { cssColor } from '../lib/palette';
+  import { SPRITE_WIDTH, type Project } from '../lib/project';
+
+  interface Props {
+    project: Project;
+  }
+  let { project = $bindable() }: Props = $props();
+
+  type Tool = 'paint' | 'player' | 'enemy';
+  let tool = $state<Tool>('paint');
+
+  const CELL_W = 14;
+  const CELL_H = 28;
+  // Cells are separated by a 1px line, and the grid has a 1px border.
+  const pitchX = CELL_W + 1;
+  const pitchY = CELL_H + 1;
+
+  const enemyLabel = $derived(project.enemy.name.trim() || 'second sprite');
+
+  function place(row: number, col: number) {
+    const who = tool === 'player' ? project.player : project.enemy;
+    const height = spriteHeight(who.sprite.rows);
+    const { x, y } = positionForCell(col, row, height);
+    who.startX = Math.min(X_MAX, x);
+    who.startY = Math.min(Y_MAX, y);
+  }
+
+  function marker(who: { sprite: Project['player']['sprite']; startX: number; startY: number }) {
+    const rows = who.sprite.rows.slice(0, spriteHeight(who.sprite.rows));
+    const { col, row } = cellForPosition(who.startX, who.startY, rows.length);
+    return {
+      rows,
+      left: 1 + col * pitchX,
+      top: 1 + row * pitchY,
+      // A sprite pixel is a quarter of a block wide and an eighth of a block tall.
+      pixelW: pitchX / 4,
+      pixelH: pitchY / 8,
+      color: cssColor(who.sprite.color),
+    };
+  }
+
+  const markers = $derived([
+    { key: 'player', ...marker(project.player) },
+    ...(project.enemy.enabled ? [{ key: 'enemy', ...marker(project.enemy) }] : []),
+  ]);
+</script>
+
+<div class="tools" role="radiogroup" aria-label="Screen tool">
+  <button type="button" role="radio" aria-checked={tool === 'paint'} class="small" class:on={tool === 'paint'} onclick={() => (tool = 'paint')}>
+    Paint walls
+  </button>
+  <button type="button" role="radio" aria-checked={tool === 'player'} class="small" class:on={tool === 'player'} onclick={() => (tool = 'player')}>
+    Place player
+  </button>
+  {#if project.enemy.enabled}
+    <button type="button" role="radio" aria-checked={tool === 'enemy'} class="small" class:on={tool === 'enemy'} onclick={() => (tool = 'enemy')}>
+      Place {enemyLabel}
+    </button>
+  {/if}
+</div>
+
+<div class="scroll-x">
+  <div class="stage">
+    <PixelGrid
+      bind:rows={project.playfield}
+      onColor={cssColor(project.playfieldColor)}
+      offColor={cssColor(project.backgroundColor)}
+      cellWidth={CELL_W}
+      cellHeight={CELL_H}
+      label="Screen playfield"
+      onpick={tool === 'paint' ? undefined : place}
+    />
+    {#each markers as m (m.key)}
+      <div
+        class="marker"
+        class:active={tool === m.key}
+        style:left="{m.left}px"
+        style:top="{m.top}px"
+        style:grid-template-columns="repeat({SPRITE_WIDTH}, {m.pixelW}px)"
+        style:grid-auto-rows="{m.pixelH}px"
+        aria-hidden="true"
+      >
+        {#each m.rows as row}
+          {#each row as on}
+            <span style:background={on ? m.color : 'transparent'}></span>
+          {/each}
+        {/each}
+      </div>
+    {/each}
+  </div>
+</div>
+
+<style>
+  .tools {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .tools .on {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-text);
+  }
+  .scroll-x {
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .stage {
+    position: relative;
+    width: max-content;
+  }
+  .marker {
+    position: absolute;
+    display: grid;
+    pointer-events: none;
+    outline: 1px dashed transparent;
+    outline-offset: 2px;
+  }
+  .marker.active {
+    outline-color: var(--accent);
+  }
+</style>

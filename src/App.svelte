@@ -1,16 +1,43 @@
 <script lang="ts">
-  import ColorPicker from './components/ColorPicker.svelte';
-  import PixelGrid from './components/PixelGrid.svelte';
-  import Tv from './components/Tv.svelte';
-  import { generate } from './lib/codegen';
-  import { compileInWorker } from './lib/compiler';
-  import { cssColor } from './lib/palette';
-  import { emptyRows, PLAYFIELD_HEIGHT, PLAYFIELD_WIDTH, SPRITE_MAX_HEIGHT, SPRITE_WIDTH } from './lib/project';
-  import { loadProject, normalize, saveProject } from './lib/storage';
   import { untrack } from 'svelte';
+  import ColorPicker from './components/ColorPicker.svelte';
+  import RuleCards from './components/RuleCards.svelte';
+  import ScreenEditor from './components/ScreenEditor.svelte';
+  import SpriteEditor from './components/SpriteEditor.svelte';
+  import Tv from './components/Tv.svelte';
+  import { generate, VARIABLES_TOTAL } from './lib/codegen';
+  import { compileInWorker } from './lib/compiler';
+  import { emptyRows, MAX_LIVES, PLAYFIELD_HEIGHT, PLAYFIELD_WIDTH } from './lib/project';
+  import { loadProject, normalize, saveProject } from './lib/storage';
 
   let project = $state(loadProject());
   let tv: Tv;
+
+  type Tab = 'sprites' | 'screen' | 'rules';
+  const TABS: { id: Tab; label: string }[] = [
+    { id: 'sprites', label: 'Sprites' },
+    { id: 'screen', label: 'Screen' },
+    { id: 'rules', label: 'Rules' },
+  ];
+  const TAB_KEY = 'cartwright.tab';
+  function rememberedTab(): Tab {
+    try {
+      const saved = localStorage.getItem(TAB_KEY);
+      if (TABS.some((t) => t.id === saved)) return saved as Tab;
+    } catch {
+      // No storage: start on the first tab.
+    }
+    return 'sprites';
+  }
+  let tab = $state<Tab>(rememberedTab());
+  function showTab(id: Tab) {
+    tab = id;
+    try {
+      localStorage.setItem(TAB_KEY, id);
+    } catch {
+      // Not fatal.
+    }
+  }
 
   type Status =
     | { kind: 'idle' }
@@ -22,7 +49,14 @@
   let autoUpdate = $state(true);
   let hasPlayed = $state(false);
 
-  const code = $derived(generate(project).source);
+  // The generator refuses projects that can't fit on a 2600; show why instead of crashing.
+  const generated = $derived.by(() => {
+    try {
+      return { ok: true as const, ...generate(project) };
+    } catch (e) {
+      return { ok: false as const, message: String((e as Error).message ?? e) };
+    }
+  });
 
   // Remember the project, and rebuild the running game shortly after each change.
   let rebuildTimer: ReturnType<typeof setTimeout> | undefined;
@@ -37,8 +71,15 @@
   });
 
   async function play() {
+    let source: string;
+    try {
+      source = generate($state.snapshot(project)).source;
+    } catch (e) {
+      status = { kind: 'error', message: String((e as Error).message ?? e), details: [] };
+      return;
+    }
     status = { kind: 'building' };
-    const result = await compileInWorker(generate($state.snapshot(project)).source);
+    const result = await compileInWorker(source);
     if (!result.ok) {
       status = { kind: 'error', message: result.message, details: result.errors };
       return;
@@ -69,10 +110,6 @@
     }
   }
 
-  function clearSprite() {
-    project.player.sprite.rows = emptyRows(SPRITE_WIDTH, SPRITE_MAX_HEIGHT);
-  }
-
   function clearScreen() {
     project.playfield = emptyRows(PLAYFIELD_WIDTH, PLAYFIELD_HEIGHT);
   }
@@ -84,6 +121,7 @@
   }
 
   const ROM_SIZE = 4096;
+  const enemyLabel = $derived(project.enemy.name.trim() || 'Second sprite');
 </script>
 
 <header class="topbar">
@@ -108,60 +146,105 @@
 
 <main class="layout">
   <section class="editors">
-    <div class="panel">
-      <div class="panel-head">
+    <div class="tabs" role="tablist" aria-label="What to edit">
+      {#each TABS as t}
+        <button type="button" role="tab" aria-selected={tab === t.id} class:on={tab === t.id} onclick={() => showTab(t.id)}>
+          {t.label}
+        </button>
+      {/each}
+    </div>
+
+    {#if tab === 'sprites'}
+      <div class="panel">
         <h2>Player</h2>
-        <button type="button" class="quiet small" onclick={clearSprite}>Clear</button>
-      </div>
-      <p class="help">8 pixels wide, up to 16 tall, one colour. Click or drag to draw.</p>
-      <div class="sprite-row">
-        <PixelGrid
-          bind:rows={project.player.sprite.rows}
-          onColor={cssColor(project.player.sprite.color)}
-          offColor={cssColor(project.backgroundColor)}
-          cellWidth={22}
-          cellHeight={22 * 1.25}
-          label="Player sprite"
-        />
-        <div class="controls">
-          <ColorPicker bind:value={project.player.sprite.color} label="Colour" />
+        <p class="help">The sprite you steer. 8 pixels wide, up to 16 tall, one colour. Click or drag to draw.</p>
+        <SpriteEditor bind:sprite={project.player.sprite} backgroundColor={project.backgroundColor} label="Player sprite">
           <label class="field">
             <span>Speed</span>
             <input type="range" min="1" max="4" step="1" bind:value={project.player.speed} />
             <output>{project.player.speed}</output>
           </label>
-        </div>
+        </SpriteEditor>
       </div>
-    </div>
 
-    <div class="panel">
-      <div class="panel-head">
-        <h2>Screen</h2>
-        <div class="row-buttons">
-          <button type="button" class="quiet small" onclick={addBorder}>Add border</button>
-          <button type="button" class="quiet small" onclick={clearScreen}>Clear</button>
+      <div class="panel">
+        <div class="panel-head">
+          <h2>{enemyLabel}</h2>
+          <label class="check">
+            <input type="checkbox" bind:checked={project.enemy.enabled} />
+            In the game
+          </label>
+        </div>
+        <p class="help">The second sprite: an enemy, a coin, a key. The rules decide what it means.</p>
+        {#if project.enemy.enabled}
+          <SpriteEditor bind:sprite={project.enemy.sprite} backgroundColor={project.backgroundColor} label="Second sprite">
+            <label class="field stack">
+              <span>Name</span>
+              <input class="text" bind:value={project.enemy.name} maxlength="16" />
+            </label>
+            <label class="field stack">
+              <span>How it moves</span>
+              <select bind:value={project.enemy.behavior}>
+                <option value="still">Stays still</option>
+                <option value="chase">Chases the player</option>
+                <option value="patrol-h">Walks left and right</option>
+                <option value="patrol-v">Walks up and down</option>
+              </select>
+            </label>
+            {#if project.enemy.behavior !== 'still'}
+              <label class="field stack">
+                <span>How fast</span>
+                <select bind:value={project.enemy.pace}>
+                  <option value="slow">Slow</option>
+                  <option value="medium">Medium</option>
+                  <option value="fast">Fast</option>
+                </select>
+              </label>
+            {/if}
+          </SpriteEditor>
+        {/if}
+      </div>
+    {:else if tab === 'screen'}
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Screen</h2>
+          <div class="row-buttons">
+            <button type="button" class="quiet small" onclick={addBorder}>Add border</button>
+            <button type="button" class="quiet small" onclick={clearScreen}>Clear</button>
+          </div>
+        </div>
+        <p class="help">
+          The background picture: 32 blocks across, 11 down. Blocks are tall because the 2600 draws them that way.
+          The sprites are shown where they start.
+        </p>
+        <ScreenEditor bind:project />
+        <div class="controls inline">
+          <ColorPicker bind:value={project.playfieldColor} label="Walls" />
+          <ColorPicker bind:value={project.backgroundColor} label="Background" />
+          <label class="check">
+            <input type="checkbox" bind:checked={project.solidWalls} />
+            Walls are solid
+          </label>
         </div>
       </div>
-      <p class="help">The background picture: 32 blocks across, 11 down. Blocks are tall because the 2600 draws them that way.</p>
-      <div class="scroll-x">
-        <PixelGrid
-          bind:rows={project.playfield}
-          onColor={cssColor(project.playfieldColor)}
-          offColor={cssColor(project.backgroundColor)}
-          cellWidth={14}
-          cellHeight={28}
-          label="Screen playfield"
-        />
+    {:else}
+      <div class="panel">
+        <h2>Rules</h2>
+        <p class="help">Rules turn a drawing into a game. Each one says what happens, and when.</p>
+        <div class="controls inline settings">
+          <label class="field">
+            <span>Lives at the start</span>
+            <select bind:value={project.lives}>
+              {#each Array.from({ length: MAX_LIVES + 1 }, (_, n) => n) as n}
+                <option value={n}>{n === 0 ? 'No lives' : n}</option>
+              {/each}
+            </select>
+          </label>
+          <ColorPicker bind:value={project.scoreColor} label="Score and lives" />
+        </div>
+        <RuleCards bind:rules={project.rules} enemyName={project.enemy.name} />
       </div>
-      <div class="controls inline">
-        <ColorPicker bind:value={project.playfieldColor} label="Walls" />
-        <ColorPicker bind:value={project.backgroundColor} label="Background" />
-        <label class="check">
-          <input type="checkbox" bind:checked={project.solidWalls} />
-          Walls are solid
-        </label>
-      </div>
-    </div>
+    {/if}
   </section>
 
   <section class="play">
@@ -170,7 +253,7 @@
       {#if status.kind === 'building'}
         Building your cartridge…
       {:else if status.kind === 'running'}
-        <span>Running. Arrow keys move the player.</span>
+        <span>Running. Arrow keys move, Space is the fire button.</span>
       {:else if status.kind === 'error'}
         <strong class="error">{status.message}</strong>
         {#if status.details.length}
@@ -180,6 +263,16 @@
         Nothing built yet.
       {/if}
     </div>
+
+    {#if !generated.ok}
+      <p class="notice error">{generated.message}</p>
+    {:else if generated.warnings.length}
+      <ul class="notice">
+        {#each generated.warnings as warning}
+          <li>{warning}</li>
+        {/each}
+      </ul>
+    {/if}
 
     <label class="check">
       <input type="checkbox" bind:checked={autoUpdate} />
@@ -198,12 +291,26 @@
         </div>
       </div>
     {/if}
+    {#if generated.ok}
+      {@const pct = Math.round((generated.variablesUsed / VARIABLES_TOTAL) * 100)}
+      <div class="meter">
+        <div class="meter-label">
+          <span>Memory for the game</span>
+          <span>{generated.variablesUsed} of {VARIABLES_TOTAL} bytes ({pct}%)</span>
+        </div>
+        <div class="bar" role="meter" aria-valuemin="0" aria-valuemax={VARIABLES_TOTAL} aria-valuenow={generated.variablesUsed} aria-label="Game memory used">
+          <div class="fill" style:width="{pct}%"></div>
+        </div>
+      </div>
+    {/if}
 
-    <details class="code">
-      <summary>See the code Cartwright wrote</summary>
-      <p class="help">This is batari Basic, a simple language for the 2600. Cartwright writes it for you from what you draw. Reading it is a good way to learn.</p>
-      <pre>{code}</pre>
-    </details>
+    {#if generated.ok}
+      <details class="code">
+        <summary>See the code Cartwright wrote</summary>
+        <p class="help">This is batari Basic, a simple language for the 2600. Cartwright writes it for you from what you draw and the rules you set. Reading it is a good way to learn.</p>
+        <pre>{generated.source}</pre>
+      </details>
+    {/if}
   </section>
 </main>
 
@@ -262,8 +369,27 @@
   .editors {
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 16px;
     min-width: 0;
+  }
+  .tabs {
+    display: flex;
+    gap: 4px;
+    border-bottom: 1px solid var(--border);
+  }
+  .tabs button {
+    border: 0;
+    border-bottom: 3px solid transparent;
+    border-radius: 0;
+    background: transparent;
+    padding: 8px 16px;
+    font-size: 15px;
+    color: var(--text-muted);
+  }
+  .tabs button.on {
+    color: var(--text);
+    border-bottom-color: var(--accent);
+    font-weight: 600;
   }
   .panel {
     background: var(--surface);
@@ -277,6 +403,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+    flex-wrap: wrap;
   }
   h2 {
     font-size: 16px;
@@ -287,28 +414,32 @@
     font-size: 13px;
     margin: 6px 0 12px;
   }
-  .sprite-row {
-    display: flex;
-    gap: 20px;
-    flex-wrap: wrap;
-    align-items: flex-start;
-  }
-  .controls {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
   .controls.inline {
+    display: flex;
     flex-direction: row;
     flex-wrap: wrap;
     align-items: flex-start;
+    gap: 14px;
     margin-top: 12px;
+  }
+  .controls.settings {
+    margin: 0 0 16px;
+    align-items: center;
   }
   .field {
     display: flex;
     align-items: center;
     gap: 8px;
     font-size: 14px;
+  }
+  .field.stack {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .field .text {
+    padding: 6px 10px;
+    width: 160px;
   }
   .check {
     display: inline-flex;
@@ -320,10 +451,6 @@
   .row-buttons {
     display: flex;
     gap: 6px;
-  }
-  .scroll-x {
-    overflow-x: auto;
-    padding-bottom: 4px;
   }
   .play {
     display: flex;
@@ -349,6 +476,17 @@
     font-size: 12px;
     white-space: pre-wrap;
     color: var(--text-muted);
+  }
+  .notice {
+    margin: 0;
+    padding: 10px 12px 10px 28px;
+    font-size: 13px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  p.notice {
+    padding-left: 12px;
   }
   .meter-label {
     display: flex;
