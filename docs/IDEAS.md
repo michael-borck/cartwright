@@ -234,16 +234,35 @@ with the fleet's Developer ID, and publishes the release. A manual run is a
 signing check only. `.github/workflows/ci.yml` calls the shared `ci-node.yml`
 on every pull request.
 
-Before the first release, in app-hq:
+Set up on 28 November 2026:
 
-1. Add `michael-borck/cartwright tauri` to `scripts/apple-signing-repos.txt`
-   and run `scripts/sync-apple-secrets.sh --apply`. The repository has no
-   secrets yet, so the release workflow will stop at "Missing
-   APPLE_CERTIFICATE".
-2. Add Cartwright to `registry/apps.yaml`.
-3. Run the release workflow by hand once. That is the notarize check.
-4. Protect `main` with `scripts/protect-default-branch.sh`, with the CI job
-   `validate` as the required check.
+- The seven Apple secrets are in the repository, synced with app-hq's
+  `sync-apple-secrets.sh`. Cartwright is in app-hq's registry and signing
+  list.
+- Updates are signed with Cartwright's own key. It was made with
+  `tauri signer generate` and lives in `~/.certs/cartwright-updater.key`,
+  `.key.pub` and `.password`, like the other apps' keys. The repository has
+  it as `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+  Back those three files up. If the key is lost, installed copies can no
+  longer be updated and people have to download the app again.
+- The app looks for
+  `releases/latest/download/latest.json`, which the release workflow writes.
+
+Still to do: protect `main` with app-hq's `protect-default-branch.sh`, with
+`validate / validate` as the required check.
+
+How the download buttons work:
+
+- `scripts/site.mjs` asks GitHub for the newest release while the site is
+  being built and writes `downloads.json`. The page reads that file, so
+  visitors do not hit GitHub's rate limit and never see the releases page.
+- The release workflow starts the site workflow again when it finishes. It
+  has to do that itself, because a release published by a workflow does not
+  set off other workflows.
+- `site/downloads.js` decides which file is for which computer, and is used
+  by both the build and the page. A test feeds it the real file names.
+- A browser on a Mac often will not say whether the Mac is Apple silicon or
+  Intel. The page assumes Apple silicon and says how to tell.
 
 Checked on this Mac: the app starts, builds and plays the visual game, builds
 and plays a Code tab program, and the Learn tab reads a cartridge, with no
@@ -265,8 +284,9 @@ Things to know:
 - The web and desktop versions use the same compiled compiler on purpose, so
   a program behaves the same in both.
 
-Still to come here: the MCP server, "Open in Stella", automatic updates, and
-opening a `.bas`, `.asm` or project file by double-clicking it.
+Still to come here: the MCP server, "Open in Stella", and opening a `.bas`,
+`.asm` or project file by double-clicking it. The landing page's screenshots
+predate the Music and Code tabs and need retaking.
 
 ## More game
 

@@ -234,6 +234,55 @@
         color: var(--muted);
         font-size: 16px;
       }
+      .get-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 14px;
+        margin-top: 18px;
+      }
+      .get {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 16px 18px;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        text-decoration: none;
+      }
+      .get:hover {
+        border-color: var(--accent);
+      }
+      .get strong {
+        font-size: 18px;
+      }
+      .get span {
+        color: var(--muted);
+        font-size: 15px;
+      }
+      .get .action {
+        margin-top: 8px;
+        color: var(--accent);
+        font-weight: 650;
+      }
+      .get.mine {
+        border: 2px solid var(--accent);
+        padding: 15px 17px;
+      }
+      .get .tag {
+        align-self: flex-start;
+        margin-bottom: 4px;
+        padding: 1px 8px;
+        border-radius: 999px;
+        background: var(--accent);
+        color: var(--accent-text);
+        font-size: 12px;
+        font-weight: 650;
+      }
+      [hidden] {
+        display: none !important;
+      }
       .honest {
         background: var(--surface);
         border: 1px solid var(--border);
@@ -277,6 +326,7 @@
       <header class="top">
         <a class="brand" href="./"><span class="logo" aria-hidden="true"></span>Cartwright</a>
         <nav>
+          <a href="#get">Download</a>
           <a class="optional" href="#how">How it works</a>
           <a class="optional" href="#credits">Credits</a>
           <a href="https://github.com/michael-borck/cartwright">GitHub</a>
@@ -292,10 +342,11 @@
             When you want to, open the Code tab and write it yourself.
           </p>
           <div class="cta">
-            <a class="button primary" href="./app/">Try it in your browser</a>
-            <a class="button" href="https://github.com/michael-borck/cartwright">See the source</a>
+            <a class="button primary" href="./app/">Use it in your browser</a>
+            <a class="button" id="hero-download" href="#get" hidden>Download</a>
+            <a class="button" id="hero-all" href="#get">Get the desktop app</a>
           </div>
-          <p class="fine">Free and open source. Nothing to install, no account. Best on a computer with a keyboard.</p>
+          <p class="fine">Free and open source. No account. The browser version needs nothing installed. Best on a computer with a keyboard.</p>
           <div class="shot">
             <img src="./img/app.png" width="2560" height="1600" alt="Cartwright in a browser: a sprite editor on the left, and on the right a running Atari 2600 game with a yellow figure, a red ghost, blue walls, three lives and a score." />
           </div>
@@ -327,6 +378,23 @@
               </div>
             </div>
           </div>
+        </section>
+
+        <section id="get">
+          <h2>Get Cartwright</h2>
+          <p class="sub">
+            Use it in your browser, or install it on your computer. They are the same app. The installed one
+            works with no internet connection and saves files with your system's own Save window.
+          </p>
+          <div class="get-grid" id="get-grid">
+            <a class="get" href="./app/">
+              <strong>In your browser</strong>
+              <span>Any modern browser. Nothing to install.</span>
+              <span class="action">Open Cartwright</span>
+            </a>
+          </div>
+          <p class="fine" id="get-note">Looking for the desktop downloads…</p>
+          <noscript><p class="fine">The desktop downloads need JavaScript to be listed. The browser version is one click away above.</p></noscript>
         </section>
 
         <section>
@@ -398,7 +466,8 @@
           <h2>Your first game is a few minutes away</h2>
           <p class="sub" style="margin: 0 auto 24px">It opens with a small game already made. Change the ghost, move a wall, and press Play.</p>
           <div class="cta">
-            <a class="button primary" href="./app/">Try it in your browser</a>
+            <a class="button primary" href="./app/">Use it in your browser</a>
+            <a class="button" href="#get">Get the desktop app</a>
           </div>
         </div>
       </main>
@@ -412,5 +481,94 @@
         <p>Atari and Atari 2600 are trademarks of Atari Interactive, Inc. Cartwright is not affiliated with or endorsed by Atari.</p>
       </footer>
     </div>
+
+    <script type="module">
+      // Fills in the download buttons. downloads.json is written when the site
+      // is built, from the newest release, so the links go straight to files.
+      import { PLATFORMS, detectPlatform, megabytes, pickDownloads } from './downloads.js';
+
+      const REPO = 'michael-borck/cartwright';
+      const NAMES = { 'mac-arm': 'macOS', 'mac-intel': 'macOS (Intel)', windows: 'Windows', 'linux-appimage': 'Linux', 'linux-deb': 'Linux' };
+
+      async function newest() {
+        try {
+          const saved = await fetch('./downloads.json', { cache: 'no-cache' });
+          if (saved.ok) {
+            const data = await saved.json();
+            if (data.version) return data;
+          }
+        } catch {
+          // Fall through to asking GitHub directly.
+        }
+        try {
+          const live = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`);
+          if (live.ok) return pickDownloads(await live.json());
+        } catch {
+          // No downloads to show.
+        }
+        return { version: null, files: {} };
+      }
+
+      async function processor() {
+        try {
+          const values = await navigator.userAgentData?.getHighEntropyValues?.(['architecture']);
+          return values?.architecture;
+        } catch {
+          return undefined;
+        }
+      }
+
+      const grid = document.getElementById('get-grid');
+      const note = document.getElementById('get-note');
+      const hero = document.getElementById('hero-download');
+      const heroAll = document.getElementById('hero-all');
+
+      const [downloads, arch] = await Promise.all([newest(), processor()]);
+      const mine = detectPlatform(navigator, arch);
+
+      if (!downloads.version) {
+        note.textContent = 'Desktop apps for macOS, Windows and Linux are on the way. The browser version does everything they will.';
+        heroAll.hidden = true;
+      } else {
+        for (const platform of PLATFORMS) {
+          const file = downloads.files[platform.id];
+          if (!file) continue;
+          const card = document.createElement('a');
+          card.className = 'get';
+          card.href = file.url;
+          card.setAttribute('download', '');
+          if (platform.id === mine) {
+            card.classList.add('mine');
+            const tag = document.createElement('span');
+            tag.className = 'tag';
+            tag.textContent = 'For this computer';
+            card.append(tag);
+          }
+          const name = document.createElement('strong');
+          name.textContent = platform.label;
+          const detail = document.createElement('span');
+          detail.textContent = platform.detail;
+          const action = document.createElement('span');
+          action.className = 'action';
+          action.textContent = `Download, ${megabytes(file.bytes)}`;
+          card.append(name, detail, action);
+          grid.append(card);
+        }
+
+        const sure = arch === 'arm' || arch === 'x86';
+        const parts = [`Version ${downloads.version}.`, 'The macOS apps are signed and checked by Apple.', 'Windows shows a warning the first time, because that installer is not signed yet.', 'The app tells you when a newer version is out and installs it when you say so.'];
+        if (mine === 'mac-arm' && !sure) parts.splice(1, 0, 'Your browser does not say which kind of Mac this is. Macs from 2020 on are Apple silicon. Older ones need the Intel download.');
+        note.textContent = parts.join(' ');
+
+        const file = mine && downloads.files[mine];
+        if (file) {
+          hero.textContent = `Download for ${NAMES[mine]}`;
+          hero.href = file.url;
+          hero.setAttribute('download', '');
+          hero.hidden = false;
+          heroAll.textContent = 'Other downloads';
+        }
+      }
+    </script>
   </body>
 </html>

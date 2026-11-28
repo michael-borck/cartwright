@@ -135,11 +135,21 @@ npm run desktop:build
 
 makes the app for the computer you are on.
 
+The desktop app checks for a newer version when it starts, says so in a bar at
+the top, and installs it only when you press the button. Its update files are
+signed with Cartwright's own key.
+
+The [project page](https://michael-borck.github.io/cartwright/#get) offers the
+browser version and a direct download for each platform, and picks out the one
+for the visitor's computer. The links are written into the site when it is
+built, from the newest release (`scripts/site.mjs` and `site/downloads.js`).
+
 Releases go through the shared pipeline in
 [app-hq](https://github.com/michael-borck/app-hq)
 (`.github/workflows/release.yml` is a thin caller). Pushing a tag such as
 `v0.2.0` tests the app, builds it for macOS, Windows and Linux, signs and
-notarizes the macOS builds, and publishes a GitHub release. Running the
+notarizes the macOS builds, publishes a GitHub release, and republishes the
+project page so its download buttons point at the new files. Running the
 workflow by hand only checks that signing works. Windows and Linux builds are
 not signed.
 
