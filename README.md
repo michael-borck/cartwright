@@ -9,8 +9,8 @@ with a flash cartridge.
 
 > **Status: early prototype.** Today you can draw two sprites, paint the
 > background, place everything on the screen, and build a small game from
-> "when ... then ..." rule cards with score, lives and sound. An AI helper and
-> more kinds of game are on the way (see the roadmap).
+> "when ... then ..." rule cards with score, lives and sound. An optional AI
+> helper turns a description into a starting game.
 
 ## Try it
 
@@ -51,20 +51,35 @@ what you draw ──► batari Basic code ──► batari Basic compiler ──
   are the right way up, walls really stop them, rules fire when they should,
   and every frame takes exactly 262 scanlines (so the picture never rolls).
 
+## The AI helper
+
+On the **AI helper** tab you describe a game in your own words ("a treasure
+hunt in a cave, 25 points a coin") and a model sets up the sprites, screen and
+rules. You bring the model:
+
+- **Claude**, with your own Anthropic API key, or
+- **anything that speaks the OpenAI chat format**: OpenAI, OpenRouter, or a
+  model running on your own computer through Ollama or LM Studio (free and
+  private, but slower and rougher).
+
+The model never writes code. It fills in a game description, Cartwright checks
+and repairs it (sprites stuck in walls, rules that do not exist), and tells
+you what it changed. Your idea goes only to the service you choose, and keys
+stay in your browser.
+
 ## Roadmap
 
 Done so far: sprite and screen editors, solid walls, a second sprite that can
 chase or patrol, rule cards (touch, fire button, timers, lives running out),
-score, lives, sound effects, and meters for cartridge space and game memory.
+score, lives, sound effects, meters for cartridge space and game memory, and
+the AI helper.
 
 Next, in order:
 
-1. An AI helper inside the app that turns "a maze game where a ghost chases
-   you" into a starting project and explains what it made. Bring your own key
-   (Anthropic, or any OpenAI-compatible endpoint, which includes local Ollama).
-2. Desktop app (Tauri), saving projects as files, and an MCP server so your own
+1. Desktop app (Tauri), saving projects as files, and an MCP server so your own
    AI assistant can drive Cartwright.
-3. More game: shooting, more rule types, several screens, a title screen, music.
+2. More game: shooting, more rule types, several screens, a title screen, music.
+3. Let the AI helper test its own games in the emulator before showing them.
 
 Ideas parked for later, with the reasoning behind them, are in
 [docs/IDEAS.md](docs/IDEAS.md). The original idea, an assembly code generator
@@ -75,16 +90,12 @@ with a cycle checker, is also in [docs/](docs/). It may return as an
 
 Cartwright is free software under the [GPL-3.0](LICENSE).
 
-It stands on the shoulders of:
-
-- [batari Basic](https://github.com/batari-Basic/batari-Basic) by Fred Quimby
-  and contributors, packaged for JavaScript as
-  [batari-basic-js](https://github.com/haroldo-ok/batari-basic-js) by Haroldo
-  O. Pinheiro (GPL-3.0).
-- [6502.ts](https://github.com/6502ts/6502.ts) by Christian Speckner, the
-  emulator (MIT).
-- [8bitworkshop](https://8bitworkshop.com/) by Steven Hugg, whose JavaScript
-  builds of batari Basic and DASM batari-basic-js is based on.
+It stands on the shoulders of giants: batari Basic (Fred Quimby and
+contributors), the DASM assembler, batari-basic-js (Haroldo O. Pinheiro), the
+6502.ts emulator (Christian Speckner), and the people who worked out how to
+program this machine and wrote it down. The full list, with licences and a
+short history of the 2600 homebrew scene, is in
+[ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md).
 
 Atari and Atari 2600 are trademarks of Atari Interactive, Inc. Cartwright is
 not affiliated with or endorsed by Atari.

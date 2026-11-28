@@ -193,7 +193,7 @@ X.XXXX.X
 .XX..XX.`),
       },
       startX: 33,
-      startY: 44,
+      startY: 48,
       speed: 1,
     },
     enemy: {
@@ -212,7 +212,7 @@ XXXXXXXX
 X.XX.XX.`),
       },
       startX: 121,
-      startY: 44,
+      startY: 48,
       behavior: 'chase',
       pace: 'medium',
     },

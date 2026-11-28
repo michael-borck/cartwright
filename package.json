@@ -6,14 +6,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "dev": "node scripts/licenses.mjs && vite",
+    "build": "node scripts/licenses.mjs && vite build",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "licenses": "node scripts/licenses.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
     "6502.ts": "1.1.4",
     "batari-basic": "0.2.0",
     "worker-rpc": "0.2.0"

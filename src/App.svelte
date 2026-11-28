@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import Assistant from './components/Assistant.svelte';
   import ColorPicker from './components/ColorPicker.svelte';
   import RuleCards from './components/RuleCards.svelte';
   import ScreenEditor from './components/ScreenEditor.svelte';
@@ -13,11 +14,12 @@
   let project = $state(loadProject());
   let tv: Tv;
 
-  type Tab = 'sprites' | 'screen' | 'rules';
+  type Tab = 'sprites' | 'screen' | 'rules' | 'ai';
   const TABS: { id: Tab; label: string }[] = [
     { id: 'sprites', label: 'Sprites' },
     { id: 'screen', label: 'Screen' },
     { id: 'rules', label: 'Rules' },
+    { id: 'ai', label: 'AI helper' },
   ];
   const TAB_KEY = 'cartwright.tab';
   function rememberedTab(): Tab {
@@ -227,6 +229,11 @@
           </label>
         </div>
       </div>
+    {:else if tab === 'ai'}
+      <div class="panel">
+        <h2>AI helper</h2>
+        <Assistant bind:project />
+      </div>
     {:else}
       <div class="panel">
         <h2>Rules</h2>
@@ -314,7 +321,25 @@
   </section>
 </main>
 
+<footer class="credits">
+  Cartwright is free software under the GPL-3.0, built on batari Basic, DASM and 6502.ts.
+  <a href="https://github.com/michael-borck/cartwright" target="_blank" rel="noreferrer">Source code</a>
+  <a href="https://github.com/michael-borck/cartwright/blob/main/ACKNOWLEDGEMENTS.md" target="_blank" rel="noreferrer">Credits and history</a>
+  <a href="./third-party-licenses.txt" target="_blank" rel="noreferrer">Licences of the software inside</a>
+</footer>
+
 <style>
+  .credits {
+    padding: 16px 20px 28px;
+    font-size: 13px;
+    color: var(--text-muted);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+  }
+  .credits a {
+    color: inherit;
+  }
   .topbar {
     display: flex;
     align-items: center;

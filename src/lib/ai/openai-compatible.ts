@@ -1,0 +1,134 @@
+// Asks any server that speaks the OpenAI chat-completions format for a game
+// design: OpenAI itself, a local Ollama or LM Studio, OpenRouter, and others.
+// There is no one SDK for all of these, so this is a plain HTTP request.
+import { DESIGN_SCHEMA } from '../design';
+import { AiError, type AskOptions } from './types';
+import { systemPrompt, userMessage, type DesignRequest } from './prompt';
+
+export const OPENAI_PRESETS = [
+  { label: 'Ollama (on this computer)', baseUrl: 'http://localhost:11434/v1', needsKey: false },
+  { label: 'LM Studio (on this computer)', baseUrl: 'http://localhost:1234/v1', needsKey: false },
+  { label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', needsKey: true },
+  { label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', needsKey: true },
+] as const;
+
+const trimUrl = (baseUrl: string) => baseUrl.trim().replace(/\/+$/, '');
+const isLocal = (baseUrl: string) => /\/\/(localhost|127\.0\.0\.1|\[::1\])[:/]/.test(baseUrl);
+
+function headers(apiKey: string): Record<string, string> {
+  const h: Record<string, string> = { 'content-type': 'application/json' };
+  if (apiKey.trim()) h.authorization = `Bearer ${apiKey.trim()}`;
+  return h;
+}
+
+function unreachable(baseUrl: string): AiError {
+  return new AiError(
+    isLocal(baseUrl)
+      ? `Could not reach ${trimUrl(baseUrl)}. Check the program is running. If Cartwright is open from a website rather than this computer, the program must also be told to accept requests from it (for Ollama, the OLLAMA_ORIGINS setting).`
+      : `Could not reach ${trimUrl(baseUrl)}. Check the address and your internet connection.`,
+  );
+}
+
+/** The model names a server offers, for the settings drop-down. */
+export async function listModels(baseUrl: string, apiKey: string, options: AskOptions = {}): Promise<string[]> {
+  const doFetch = options.fetch ?? fetch;
+  let response: Response;
+  try {
+    response = await doFetch(`${trimUrl(baseUrl)}/models`, { headers: headers(apiKey), signal: options.signal });
+  } catch {
+    throw unreachable(baseUrl);
+  }
+  if (response.status === 401 || response.status === 403) throw new AiError('The server did not accept the API key.');
+  if (!response.ok) throw new AiError(`The server answered with an error (${response.status}).`);
+  const body = (await response.json()) as { data?: { id?: unknown }[] };
+  return (body.data ?? []).map((m) => m.id).filter((id): id is string => typeof id === 'string').sort();
+}
+
+/** Models sometimes wrap JSON in a code fence or add a sentence around it. */
+function parseJson(text: string): unknown {
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start === -1 || end <= start) throw new Error('no JSON object');
+  return JSON.parse(text.slice(start, end + 1));
+}
+
+export async function askOpenAiCompatible(
+  baseUrl: string,
+  apiKey: string,
+  model: string,
+  request: DesignRequest,
+  options: AskOptions = {},
+): Promise<unknown> {
+  if (!baseUrl.trim()) throw new AiError('Add the server address in the settings first.');
+  if (!model.trim()) throw new AiError('Choose a model in the settings first.');
+  const doFetch = options.fetch ?? fetch;
+
+  const send = (responseFormat: unknown) =>
+    doFetch(`${trimUrl(baseUrl)}/chat/completions`, {
+      method: 'POST',
+      headers: headers(apiKey),
+      signal: options.signal,
+      body: JSON.stringify({
+        model: model.trim(),
+        messages: [
+          { role: 'system', content: systemPrompt() },
+          { role: 'user', content: userMessage(request) },
+        ],
+        ...(responseFormat ? { response_format: responseFormat } : {}),
+      }),
+    });
+
+  // Servers differ in what they support, so ask in the strictest way first:
+  // output that must match the schema, then "any JSON object", then plain
+  // text (the prompt itself asks for JSON). Whatever comes back is checked
+  // by designToProject either way.
+  const formats = [
+    { type: 'json_schema', json_schema: { name: 'game_design', strict: true, schema: DESIGN_SCHEMA } },
+    { type: 'json_object' },
+    null,
+  ];
+  const unsupported = (status: number) => status === 400 || status === 422 || status === 501;
+
+  let response: Response | undefined;
+  try {
+    for (const format of formats) {
+      response = await send(format);
+      if (!unsupported(response.status)) break;
+    }
+  } catch (error) {
+    if ((error as Error)?.name === 'AbortError') throw new AiError('Cancelled.');
+    throw unreachable(baseUrl);
+  }
+  if (!response) throw unreachable(baseUrl);
+
+  if (response.status === 401 || response.status === 403) {
+    throw new AiError('The server did not accept the API key. Check it in the settings.');
+  }
+  if (response.status === 404) {
+    throw new AiError(`The server has no model called "${model}", or the address is wrong.`);
+  }
+  if (response.status === 429) throw new AiError('The server is rate-limiting this key. Wait a minute and try again.');
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    throw new AiError(`The server answered with an error (${response.status}). ${detail.slice(0, 200)}`.trim());
+  }
+
+  const body = (await response.json()) as {
+    choices?: { message?: { content?: unknown; refusal?: unknown }; finish_reason?: string }[];
+  };
+  const choice = body.choices?.[0];
+  if (typeof choice?.message?.refusal === 'string' && choice.message.refusal) {
+    throw new AiError('The model declined this request. Try describing the game differently.');
+  }
+  const content = choice?.message?.content;
+  if (typeof content !== 'string' || !content.trim()) throw new AiError('The model sent back an empty answer. Try again.');
+  try {
+    return parseJson(content);
+  } catch {
+    throw new AiError(
+      choice?.finish_reason === 'length'
+        ? 'The answer was cut off before it finished. Try a simpler idea, or a model that allows longer answers.'
+        : 'The model sent back something that was not a game description. Try again, or try a more capable model.',
+    );
+  }
+}

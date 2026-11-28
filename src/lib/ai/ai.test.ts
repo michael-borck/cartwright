@@ -1,0 +1,260 @@
+// The AI helper, tested without a network: a stand-in fetch plays the server.
+import { describe, expect, it } from 'vitest';
+import { generate, spriteHeight, spriteHitsWall } from '../codegen';
+import { compile } from '../compile-core';
+import { designToProject, projectToDesign, type GameDesign } from '../design';
+import { defaultProject } from '../project';
+import { AiError, defaultSettings, designGame, type AiSettings } from './index';
+import { listModels } from './openai-compatible';
+import { systemPrompt } from './prompt';
+
+const starter = (): GameDesign => projectToDesign(defaultProject());
+
+/** A coin-collecting game, as a model might return it. */
+function coinGame(): GameDesign {
+  const d = starter();
+  d.name = 'Coin Dash';
+  d.explanation = 'Grab the coin before the timer takes your points.';
+  d.second = { ...d.second, name: 'Coin', movement: 'still', picture: ['..XXXX..', '.XXXXXX.', '.XXXXXX.', '..XXXX..'] };
+  d.lives = 0;
+  d.rules = [
+    { when: 'touch', everySeconds: 1, then: [
+      { do: 'score', points: 10, sound: 'beep' },
+      { do: 'sound', points: 10, sound: 'coin' },
+      { do: 'enemy-random', points: 10, sound: 'beep' },
+    ] },
+  ];
+  return d;
+}
+
+interface Call {
+  url: string;
+  headers: Record<string, string>;
+  body: Record<string, unknown>;
+}
+
+/** A fetch that records calls and answers from a queue. */
+function fakeServer(answers: { status?: number; json: unknown }[]) {
+  const calls: Call[] = [];
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const headers: Record<string, string> = {};
+    new Headers(init?.headers).forEach((value, key) => (headers[key] = value));
+    calls.push({
+      url: String(input instanceof Request ? input.url : input),
+      headers,
+      body: init?.body ? JSON.parse(String(init.body)) : {},
+    });
+    const answer = answers[Math.min(calls.length - 1, answers.length - 1)];
+    return new Response(JSON.stringify(answer.json), {
+      status: answer.status ?? 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  }) as typeof fetch;
+  return { calls, fetch: fetchImpl };
+}
+
+const anthropicMessage = (text: string, stop = 'end_turn') => ({
+  id: 'msg_test',
+  type: 'message',
+  role: 'assistant',
+  model: 'claude-opus-5-5',
+  content: stop === 'refusal' ? [] : [{ type: 'thinking', thinking: '', signature: 's' }, { type: 'text', text }],
+  stop_reason: stop,
+  stop_sequence: null,
+  usage: { input_tokens: 10, output_tokens: 10 },
+});
+
+const chatCompletion = (content: string) => ({ choices: [{ message: { role: 'assistant', content }, finish_reason: 'stop' }] });
+
+const anthropic = (): AiSettings => ({ ...defaultSettings(), provider: 'anthropic', anthropicKey: 'sk-ant-test' });
+const local = (): AiSettings => ({ ...defaultSettings(), provider: 'openai', openaiModel: 'some-model' });
+
+describe('game designs', () => {
+  it('a project survives the trip to a design and back unchanged', () => {
+    const p = defaultProject();
+    const back = designToProject(projectToDesign(p));
+    expect(back.notes).toEqual([]);
+    expect(generate(back.project).source).toBe(generate(p).source);
+  });
+
+  it('turns nonsense into a game that still builds', () => {
+    for (const junk of [null, 'hello', 42, [], {}, { rules: 'many', player: 7, playfield: [1, 2, 3], lives: 99 }]) {
+      const { project } = designToProject(junk);
+      const result = compile(generate(project).source);
+      expect(result.ok, JSON.stringify(junk)).toBe(true);
+      expect(project.lives).toBeLessThanOrEqual(4);
+    }
+  });
+
+  it('moves sprites that start inside walls, and says so', () => {
+    const d = starter();
+    d.player.startColumn = 0;
+    d.player.startRow = 0;
+    const { project, notes } = designToProject(d);
+    const height = spriteHeight(project.player.sprite.rows);
+    expect(spriteHitsWall(project.playfield, project.player.startX, project.player.startY, height)).toBe(false);
+    expect(notes.join(' ')).toContain('inside a wall');
+    // The nearest free place to the top-left corner is just inside the border.
+    expect(project.player.startX).toBeLessThan(30);
+    expect(project.player.startY).toBeLessThan(24);
+  });
+
+  it('separates sprites that start on top of each other', () => {
+    const d = starter();
+    d.second.startColumn = d.player.startColumn;
+    d.second.startRow = d.player.startRow;
+    const { project, notes } = designToProject(d);
+    expect(notes.join(' ')).toContain('on top of each other');
+    expect(Math.abs(project.enemy.startX - project.player.startX) + Math.abs(project.enemy.startY - project.player.startY)).toBeGreaterThan(30);
+  });
+
+  it('drops rules Cartwright does not have and keeps the rest', () => {
+    const d = coinGame() as unknown as { rules: unknown[] };
+    d.rules.push({ when: 'shoot', everySeconds: 1, then: [] });
+    (d.rules[0] as { then: unknown[] }).then.push({ do: 'explode', points: 1, sound: 'beep' });
+    const { project, notes } = designToProject(d);
+    expect(project.rules).toHaveLength(1);
+    expect(project.rules[0].then.map((a) => a.type)).toEqual(['score', 'sound', 'enemy-random']);
+    expect(notes.join(' ')).toContain('left out');
+  });
+
+  it('keeps sprites visible against the background', () => {
+    const d = starter();
+    d.player.color = { ...d.backgroundColor };
+    const { project, notes } = designToProject(d);
+    expect(project.player.sprite.color).not.toBe(project.backgroundColor);
+    expect(notes.join(' ')).toContain('same colour');
+  });
+
+  it('snaps points to a step Cartwright offers and limits numbers', () => {
+    const d = coinGame();
+    d.rules[0].then[0].points = 12;
+    d.player.speed = 99;
+    d.lives = -3;
+    const { project } = designToProject(d);
+    expect(project.rules[0].then[0].points).toBe(10);
+    expect(project.player.speed).toBe(4);
+    expect(project.lives).toBe(0);
+  });
+});
+
+describe('the prompt', () => {
+  it('includes the schema and a full example, and stays a sensible size', () => {
+    const prompt = systemPrompt();
+    expect(prompt).toContain('"enemy-random"');
+    expect(prompt).toContain('XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX');
+    expect(prompt.length).toBeLessThan(12_000);
+  });
+});
+
+describe('asking Anthropic', () => {
+  it('sends the request the API expects and returns a checked project', async () => {
+    const server = fakeServer([{ json: anthropicMessage(JSON.stringify(coinGame())) }]);
+    const result = await designGame(anthropic(), { idea: 'collect coins' }, { fetch: server.fetch });
+
+    expect(result.project.name).toBe('Coin Dash');
+    expect(result.project.enemy.name).toBe('Coin');
+    expect(result.explanation).toContain('Grab the coin');
+    expect(compile(generate(result.project).source).ok).toBe(true);
+
+    expect(server.calls).toHaveLength(1);
+    const call = server.calls[0];
+    expect(call.url).toContain('https://api.anthropic.com/v1/messages');
+    // SDK 1.x sends the API key as a bearer token.
+    expect(call.headers.authorization).toBe('Bearer sk-ant-test');
+    expect(call.headers['anthropic-dangerous-direct-browser-access']).toBe('true');
+    expect(call.headers['anthropic-beta']).toContain('server-side-fallback-2026-07-01');
+    expect(call.body.model).toBe('claude-opus-5-5');
+    expect(call.body.fallbacks).toBe('default');
+    expect(call.body.thinking).toBeUndefined();
+    expect(call.body.temperature).toBeUndefined();
+    const output = call.body.output_config as { effort: string; format: { type: string } };
+    expect(output.effort).toBe('medium');
+    expect(output.format.type).toBe('json_schema');
+    const messages = call.body.messages as { role: string; content: string }[];
+    expect(messages).toHaveLength(1);
+    expect(messages[0].content).toContain('collect coins');
+  });
+
+  it('does not ask for a fallback on models that have none', async () => {
+    const server = fakeServer([{ json: anthropicMessage(JSON.stringify(coinGame())) }]);
+    await designGame({ ...anthropic(), anthropicModel: 'claude-haiku-5-5' }, { idea: 'x' }, { fetch: server.fetch });
+    expect(server.calls[0].body.fallbacks).toBeUndefined();
+    expect(server.calls[0].headers['anthropic-beta'] ?? '').not.toContain('fallback');
+  });
+
+  it('sends the current game when asked to change it', async () => {
+    const server = fakeServer([{ json: anthropicMessage(JSON.stringify(coinGame())) }]);
+    await designGame(anthropic(), { idea: 'make the ghost faster', change: defaultProject() }, { fetch: server.fetch });
+    const content = (server.calls[0].body.messages as { content: string }[])[0].content;
+    expect(content).toContain('"name":"Ghost"');
+    expect(content).toContain('make the ghost faster');
+  });
+
+  it('explains a refusal, a bad key and a broken answer in plain words', async () => {
+    const refused = fakeServer([{ json: anthropicMessage('', 'refusal') }]);
+    await expect(designGame(anthropic(), { idea: 'x' }, { fetch: refused.fetch })).rejects.toThrow(/declined/);
+
+    const badKey = fakeServer([{ status: 401, json: { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } } }]);
+    await expect(designGame(anthropic(), { idea: 'x' }, { fetch: badKey.fetch })).rejects.toThrow(/did not accept the API key/);
+
+    const garbled = fakeServer([{ json: anthropicMessage('Sure! Here is your game') }]);
+    await expect(designGame(anthropic(), { idea: 'x' }, { fetch: garbled.fetch })).rejects.toThrow(AiError);
+  });
+
+  it('asks for a key before sending anything', async () => {
+    const server = fakeServer([{ json: {} }]);
+    await expect(designGame({ ...anthropic(), anthropicKey: ' ' }, { idea: 'x' }, { fetch: server.fetch })).rejects.toThrow(/API key/);
+    expect(server.calls).toHaveLength(0);
+  });
+});
+
+describe('asking an OpenAI-compatible server', () => {
+  it('asks for schema-checked output and returns a checked project', async () => {
+    const server = fakeServer([{ json: chatCompletion(JSON.stringify(coinGame())) }]);
+    const result = await designGame(local(), { idea: 'collect coins' }, { fetch: server.fetch });
+    expect(result.project.name).toBe('Coin Dash');
+
+    const call = server.calls[0];
+    expect(call.url).toBe('http://localhost:11434/v1/chat/completions');
+    expect(call.headers.authorization).toBeUndefined();
+    expect(call.body.model).toBe('some-model');
+    expect((call.body.response_format as { type: string }).type).toBe('json_schema');
+    const messages = call.body.messages as { role: string }[];
+    expect(messages.map((m) => m.role)).toEqual(['system', 'user']);
+  });
+
+  it('steps down to plainer modes for servers without schema support', async () => {
+    // Seen with a real Ollama model: 501 "structured output is unavailable".
+    const server = fakeServer([
+      { status: 501, json: { error: { message: 'structured output is unavailable' } } },
+      { status: 400, json: { error: { message: 'response_format is not supported' } } },
+      { json: chatCompletion('Here you go:\n```json\n' + JSON.stringify(coinGame()) + '\n```') },
+    ]);
+    const result = await designGame(local(), { idea: 'collect coins' }, { fetch: server.fetch });
+    expect(result.project.name).toBe('Coin Dash');
+    expect(server.calls).toHaveLength(3);
+    expect((server.calls[1].body.response_format as { type: string }).type).toBe('json_object');
+    expect(server.calls[2].body.response_format).toBeUndefined();
+  });
+
+  it('sends the key as a bearer token when there is one', async () => {
+    const server = fakeServer([{ json: chatCompletion(JSON.stringify(coinGame())) }]);
+    await designGame({ ...local(), openaiBaseUrl: 'https://api.openai.com/v1/', openaiKey: 'sk-test' }, { idea: 'x' }, { fetch: server.fetch });
+    expect(server.calls[0].url).toBe('https://api.openai.com/v1/chat/completions');
+    expect(server.calls[0].headers.authorization).toBe('Bearer sk-test');
+  });
+
+  it('explains an unreachable local program', async () => {
+    const down = (async () => {
+      throw new TypeError('Failed to fetch');
+    }) as unknown as typeof fetch;
+    await expect(designGame(local(), { idea: 'x' }, { fetch: down })).rejects.toThrow(/Check the program is running/);
+  });
+
+  it('lists the models a server offers', async () => {
+    const server = fakeServer([{ json: { data: [{ id: 'zeta' }, { id: 'alpha' }, { nope: 1 }] } }]);
+    expect(await listModels('http://localhost:11434/v1', '', { fetch: server.fetch })).toEqual(['alpha', 'zeta']);
+    expect(server.calls[0].url).toBe('http://localhost:11434/v1/models');
+  });
+});

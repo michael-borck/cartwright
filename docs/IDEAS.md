@@ -8,7 +8,7 @@ Last updated: 2026-11-28.
 ## Agreed order of work
 
 1. Rule cards and a second sprite. **Done.**
-2. AI helper inside the app, using your own key.
+2. AI helper inside the app, using your own key. **Done.**
 3. Desktop app and an MCP server.
 4. Revisit the engine only when a specific game idea won't fit.
 
@@ -92,6 +92,16 @@ can then build the result and look at the screen with the headless emulator.
   you already have: Cartwright offers tools such as "set sprite", "add rule"
   and "build and screenshot", and your own assistant drives it. It needs a
   small local program, so it belongs with the desktop app.
+
+Found while building it:
+
+- Tested for real against a local Ollama model (gemma4): it made a working
+  coin-collecting game in about two minutes. That model refused
+  schema-checked output, so the connection steps down to plainer modes.
+- The Anthropic connection is tested against a stand-in server only; it has
+  not yet been run with a real key.
+- Next step for quality: build the model's game, play a few seconds in the
+  headless emulator, and send problems back to the model before showing it.
 
 ## Desktop app
 
