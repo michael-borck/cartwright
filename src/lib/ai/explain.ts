@@ -66,3 +66,62 @@ export async function explainProgram(settings: AiSettings, program: ProgramToExp
   if (!text.trim()) throw new AiError('The model sent back an empty answer. Try again.');
   return { text: text.trim(), shortened };
 }
+
+/** Source code someone is writing in the Code tab. */
+export interface SourceToExplain {
+  language: 'bas' | 'asm';
+  source: string;
+  /** What the compiler said is wrong, if it did not build. */
+  problems: string[];
+  /** How long the frames are, when the program built but does not keep time. */
+  timingNote?: string;
+}
+
+const LANGUAGE_NAME = { bas: 'batari Basic', asm: '6507 assembly language for the DASM assembler' };
+
+const CODE_SYSTEM = `You help someone who is learning to program the Atari 2600. They may never have programmed before. They are writing the program themselves and want to understand it, so explain and suggest; do not rewrite their whole program.
+
+Rules:
+- Plain words. Explain any technical word the first time you use it.
+- Refer to lines by number and quote the line, so they can find it.
+- When something is wrong, say what is wrong, why, and show the corrected line or lines only.
+- If you are not sure, say so. Never invent a command, register or instruction.
+- In batari Basic, commands start with a space and labels start at the left edge. Sprite rows are listed bottom row first. There are 26 variables, a to z.
+- An NTSC frame must be exactly 262 TV lines. In assembly that is 3 lines of vertical sync, 37 of vertical blank, 192 of picture and 30 of overscan.
+- Plain text only. Short paragraphs. No tables. Keep it under 400 words.`;
+
+/** Asks an AI model to explain a program being written, or to help fix it. */
+export async function explainSource(settings: AiSettings, program: SourceToExplain, options: AskOptions = {}): Promise<Explanation> {
+  const limit = LIMIT[settings.provider];
+  const shortened = program.source.length > limit;
+  const source = shortened ? program.source.slice(0, program.source.lastIndexOf('\n', limit)) : program.source;
+  const numbered = source
+    .split('\n')
+    .map((line, i) => `${String(i + 1).padStart(4)}  ${line}`)
+    .join('\n');
+  const broken = program.problems.length > 0;
+  const user = [
+    `This is a program in ${LANGUAGE_NAME[program.language]}.`,
+    broken
+      ? 'It does not build. The compiler said:'
+      : program.timingNote
+        ? `It builds, but: ${program.timingNote}`
+        : 'It builds and runs. Explain what it does, part by part, and suggest one small change to try next.',
+    ...(broken ? [...program.problems.map((p) => `- ${p}`), '', 'Explain each problem and how to fix it.'] : []),
+    !broken && program.timingNote ? 'Explain the likely cause and how to fix it.' : '',
+    '',
+    shortened ? 'The program (only the first part; the rest was too long to include), with line numbers:' : 'The program, with line numbers:',
+    '',
+    numbered,
+  ].join('\n');
+
+  let text: string;
+  if (settings.provider === 'anthropic') {
+    const { askAnthropicText } = await import('./anthropic');
+    text = await askAnthropicText(settings.anthropicKey, settings.anthropicModel.trim() || DEFAULT_ANTHROPIC_MODEL, CODE_SYSTEM, user, options);
+  } else {
+    text = await askOpenAiText(settings.openaiBaseUrl, settings.openaiKey, settings.openaiModel, CODE_SYSTEM, user, options);
+  }
+  if (!text.trim()) throw new AiError('The model sent back an empty answer. Try again.');
+  return { text: text.trim(), shortened };
+}

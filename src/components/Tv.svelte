@@ -28,6 +28,12 @@
     screen.focus();
   }
 
+  /** Switches the console off: the picture freezes and the sound stops. */
+  export async function stop() {
+    await emulator?.stop();
+    running = false;
+  }
+
   export async function reset() {
     await emulator?.reset();
     screen.focus();

@@ -3,6 +3,7 @@
 // This is the only place that knows batari Basic syntax. Everything it emits
 // uses the standard kernel, so the display timing is batari Basic's job and is
 // always correct; the code here only runs between frames.
+import { isEmpty, songToBasicParts, type BasicMusic } from './music';
 import { basicHex } from './palette';
 import {
   MAX_LIVES,
@@ -224,6 +225,17 @@ export function generate(project: Project): GeneratedCode {
     variable('gameisover', '1 after the game has ended, then a short pause before fire restarts it.');
     variable('overwait');
   }
+  // The tune from the Music tab. It shares the first sound channel with the
+  // sound effects, which come first.
+  let music: BasicMusic | null = null;
+  if (project.playSong && project.song) {
+    if (isEmpty(project.song)) {
+      warnings.push('The game is set to play your tune, but the tune has no notes.');
+    } else {
+      music = songToBasicParts(project.song, usesSound ? 'soundleft' : undefined);
+      music.variables.forEach((name, i) => variable(name, i === 0 ? 'Where the tune has got to, and how loud each channel is.' : ''));
+    }
+  }
 
   const lines: string[] = [];
   const say = (line = '') => lines.push(line);
@@ -332,6 +344,10 @@ export function generate(project: Project): GeneratedCode {
   for (let i = 0; i < resets.length; i += 4) {
     say(' ' + resets.slice(i, i + 4).map((n) => `${n} = 0`).join(' : '));
   }
+  if (music) {
+    say(' rem Start the tune from the beginning.');
+    for (const line of music.start) say(line);
+  }
   say();
   say(' rem ---- Main loop: runs once per frame, 60 times a second ----');
   say('main');
@@ -368,6 +384,10 @@ export function generate(project: Project): GeneratedCode {
     say(' soundleft = soundleft - 1');
     say(' AUDV0 = soundleft / 2');
     say('sounddone');
+    say();
+  }
+  if (music) {
+    for (const line of music.everyFrame) say(line);
     say();
   }
   if (usesGameOver) {
@@ -534,6 +554,11 @@ export function generate(project: Project): GeneratedCode {
     say(' data lifebars');
     say(' ' + LIFE_BARS.join(', '));
     say('end');
+    say();
+  }
+  if (music) {
+    say(' rem ---- The tune. One number for each step. ----');
+    for (const line of music.tables) say(line);
     say();
   }
   if (usesRandom) {

@@ -5,7 +5,7 @@ import { compile } from '../compile-core';
 import { designToProject, projectToDesign, type GameDesign } from '../design';
 import { defaultProject } from '../project';
 import { AiError, defaultSettings, designGame, type AiSettings } from './index';
-import { explainProgram } from './explain';
+import { explainProgram, explainSource } from './explain';
 import { listModels } from './openai-compatible';
 import { systemPrompt } from './prompt';
 
@@ -292,5 +292,38 @@ describe('explaining a program', () => {
     expect(sent).toContain('only the first part');
     // Cut at a line end, not in the middle of an instruction.
     expect(sent.endsWith('NOP')).toBe(true);
+  });
+});
+
+describe('explaining code someone is writing', () => {
+  const source = ' rem test\nmain\nCOLUBK = 3\n drawscreen\n goto main';
+
+  it('sends the program with line numbers and what the compiler said', async () => {
+    const server = fakeServer([{ json: anthropicMessage('Line 3 needs a space in front.') }]);
+    const answer = await explainSource(
+      anthropic(),
+      { language: 'bas', source, problems: ['Line 3: batari Basic does not understand "=" here.'] },
+      { fetch: server.fetch },
+    );
+    expect(answer.text).toBe('Line 3 needs a space in front.');
+    const content = (server.calls[0].body.messages as { content: string }[])[0].content;
+    expect(content).toContain('batari Basic');
+    expect(content).toContain('It does not build');
+    expect(content).toContain('   3  COLUBK = 3');
+    expect(String(server.calls[0].body.system)).toContain('do not rewrite their whole program');
+  });
+
+  it('asks for an explanation when the program builds', async () => {
+    const server = fakeServer([{ json: chatCompletion('It shows one colour.') }]);
+    await explainSource(local(), { language: 'asm', source: '\tlda #1', problems: [] }, { fetch: server.fetch });
+    const sent = (server.calls[0].body.messages as { content: string }[])[1].content;
+    expect(sent).toContain('assembly language');
+    expect(sent).toContain('It builds and runs');
+  });
+
+  it('passes on a timing problem', async () => {
+    const server = fakeServer([{ json: chatCompletion('Too many lines.') }]);
+    await explainSource(local(), { language: 'asm', source: '\tlda #1', problems: [], timingNote: 'Lines per frame: 270.' }, { fetch: server.fetch });
+    expect((server.calls[0].body.messages as { content: string }[])[1].content).toContain('Lines per frame: 270.');
   });
 });

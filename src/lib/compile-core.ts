@@ -1,46 +1,48 @@
-// Calls the batari Basic compiler (batari-basic, GPL-3.0) and normalises its
-// result. Used directly by tests in Node and from a web worker in the browser.
-// @ts-expect-error - batari-basic ships without type definitions.
-import compileBasic from 'batari-basic';
+// Builds cartridges and checks that they keep time. Used directly by tests in
+// Node and from a web worker in the browser. The real work is in toolchain.ts.
+import { startHeadless, NTSC_SCANLINES } from './headless';
+import { build, type BuildFailure, type BuildResult, type BuildSuccess, type Language } from './toolchain';
 
-export interface CompileSuccess {
-  ok: true;
-  rom: Uint8Array;
-  /** Cartridge space in bytes. */
-  romBytesUsed: number;
-  romBytesFree: number;
-  listing: string;
-  symbols: string;
-}
-
-export interface CompileFailure {
-  ok: false;
-  message: string;
-  errors: string[];
-}
-
+export { build, languageOf, type Language, type Problem } from './toolchain';
+export type CompileSuccess = BuildSuccess & { timing?: FrameTiming };
+export type CompileFailure = BuildFailure;
 export type CompileResult = CompileSuccess | CompileFailure;
 
-export function compile(source: string): CompileResult {
+/** Builds a batari Basic program. */
+export function compile(source: string): BuildResult {
+  return build(source, 'bas');
+}
+
+/** How long the program's TV frames are. A steady 262 lines is the pass mark. */
+export interface FrameTiming {
+  /** Shortest and longest frame seen, in TV lines. 0 when the program never drew a frame. */
+  shortest: number;
+  longest: number;
+  /** True when every frame measured was exactly 262 lines. */
+  steady: boolean;
+  /** Set when the program stopped or crashed while being measured. */
+  stopped?: string;
+}
+
+/** Runs a cartridge without a window for about a second and measures its frames. */
+export async function measureFrames(rom: Uint8Array, frames = 60): Promise<FrameTiming> {
   try {
-    const out = compileBasic(source);
-    const rom: Uint8Array = out.output;
-    const used: number = out.stats?.rom?.bytesUsed ?? rom.length;
-    const free: number = out.stats?.rom?.bytesLeft ?? 0;
-    return {
-      ok: true,
-      rom: new Uint8Array(rom),
-      romBytesUsed: used,
-      romBytesFree: free,
-      listing: String(out.listings ?? ''),
-      symbols: String(out.symbolmap ?? ''),
-    };
+    const game = await startHeadless(rom);
+    // The first frames are the console and the program starting up.
+    game.runFrames(20);
+    game.forgetFrames();
+    game.runFrames(frames);
+    const shortest = game.shortestFrame();
+    const longest = game.longestFrame();
+    return { shortest, longest, steady: shortest === NTSC_SCANLINES && longest === NTSC_SCANLINES };
   } catch (e) {
-    const err = e as Error & { errors?: unknown[] };
-    const errors = (err.errors ?? []).map((x) =>
-      typeof x === 'string' ? x : JSON.stringify(x),
-    );
-    const message = String(err.message ?? err).split('\n')[0];
-    return { ok: false, message, errors };
+    return { shortest: 0, longest: 0, steady: false, stopped: String((e as Error)?.message ?? e).split('\n')[0] };
   }
+}
+
+/** Builds, and measures the frames if asked to. */
+export async function buildAndMeasure(source: string, language: Language, measure: boolean): Promise<CompileResult> {
+  const result: CompileResult = build(source, language);
+  if (result.ok && measure) result.timing = await measureFrames(result.rom);
+  return result;
 }

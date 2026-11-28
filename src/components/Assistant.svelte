@@ -41,7 +41,8 @@
         { signal: controller.signal },
       );
       previous = current;
-      project = answer.project;
+      // The model does not write music, so the tune stays as it was.
+      project = { ...answer.project, song: current.song, playSong: current.playSong };
       result = { explanation: answer.explanation, notes: answer.notes };
     } catch (e) {
       error = e instanceof AiError ? e.message : `Something went wrong: ${(e as Error).message ?? e}`;

@@ -1,5 +1,6 @@
 // A Cartwright project: everything the person has made, as plain data.
 // The code generator turns this into batari Basic, so nothing here is code.
+import { defaultSong, type Song } from './music';
 
 /** batari Basic's standard screen: 32 blocks across, 11 rows down. */
 export const PLAYFIELD_WIDTH = 32;
@@ -91,6 +92,10 @@ export interface Project {
   lives: number;
   scoreColor: number;
   rules: Rule[];
+  /** The tune made on the Music tab. */
+  song: Song;
+  /** When true, the game plays the tune while it runs. */
+  playSong: boolean;
 }
 
 export const TRIGGER_TYPES: TriggerType[] = ['touch', 'fire', 'timer', 'no-lives'];
@@ -240,6 +245,8 @@ X.XX.XX.`),
         then: [{ type: 'game-over', points: 10, sound: 'beep' }],
       },
     ],
+    song: defaultSong(),
+    playSong: false,
   };
 }
 

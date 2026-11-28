@@ -16,6 +16,7 @@ import {
   type Project,
   type Rule,
 } from './project';
+import { normalizeSong } from './music';
 
 const KEY = 'cartwright.project.v1';
 
@@ -72,6 +73,9 @@ export function normalize(input: Partial<Project> | null | undefined): Project {
   p.enemy.sprite.rows = fitRows(p.enemy.sprite.rows, SPRITE_WIDTH, SPRITE_MAX_HEIGHT);
   p.lives = Math.min(MAX_LIVES, Math.max(0, Math.round(num(p.lives, base.lives))));
   p.rules = fitRules(input?.rules) ?? base.rules;
+  // Projects saved before the Music tab have no tune; they get the starter one, switched off.
+  p.song = normalizeSong(input?.song);
+  p.playSong = input?.playSong === true;
   if (old) {
     p.enemy.enabled = false;
     p.rules = [];
