@@ -248,8 +248,17 @@ Set up on 28 November 2026:
 - The app looks for
   `releases/latest/download/latest.json`, which the release workflow writes.
 
-Still to do: protect `main` with app-hq's `protect-default-branch.sh`, with
-`validate / validate` as the required check.
+- `main` is protected with app-hq's `protect-default-branch.sh`, and
+  `validate / validate` is the required check. Changes go through a pull
+  request.
+- **v0.1.0 went out on 28 November 2026.** The manual notarize check passed
+  first. All four builds succeeded, and the downloaded Apple silicon app
+  reports "Notarized Developer ID".
+
+To release again: bump the version in `package.json`,
+`src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` in a commit called
+`chore: release vX.Y.Z`, merge it, then tag `vX.Y.Z` on `main` and push the
+tag. Installed copies will offer the new version the next time they start.
 
 How the download buttons work:
 
@@ -268,8 +277,9 @@ Checked on this Mac: the app starts, builds and plays the visual game, builds
 and plays a Code tab program, and the Learn tab reads a cartridge, with no
 errors. A temporary build reported these from inside the window.
 
-Not checked: the Save and Open windows, sound, the keyboard, and anything on
-Windows or Linux. Neither workflow has run yet.
+Not checked: the Save and Open windows, sound and the keyboard. Nobody has
+installed the Windows or Linux builds; they built, and that is all that is
+known. An update from one version to the next has not happened yet.
 
 Things to know:
 
