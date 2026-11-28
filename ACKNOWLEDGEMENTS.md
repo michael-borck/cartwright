@@ -13,9 +13,11 @@ These run inside Cartwright every time you press Play.
 | --- | --- | --- | --- |
 | [batari Basic](https://github.com/batari-Basic/batari-Basic) | The language Cartwright writes your game in, and the display routines that draw it | Fred "batari" Quimby, maintained today by Mike Saarna and contributors | Compiler GPL v2; its 2600 assembly routines CC0 |
 | [DASM](https://github.com/dasm-assembler/dasm) | Turns batari Basic's assembly into the cartridge file | Matthew Dillon, maintained today by the dasm-assembler project | GPL v2 |
-| [batari-basic-js](https://github.com/haroldo-ok/batari-basic-js) | batari Basic and DASM packaged to run in a browser | Haroldo O. Pinheiro | GPL-3.0 |
+| [batari-basic-js](https://github.com/haroldo-ok/batari-basic-js) | batari Basic and DASM packaged to run in a browser. Its compiled files were [copied from 8bitworkshop](https://github.com/haroldo-ok/batari-basic-js/commit/7adcd6c946f358ce2e56e2614c84cbdb8300b901), so Steven Hugg's build is running here too | Haroldo O. Pinheiro | GPL-3.0 |
 | [6502.ts](https://github.com/6502ts/6502.ts) | The Atari 2600 emulator behind the Play window and the automated tests | Christian Speckner | MIT |
-| [Svelte](https://svelte.dev/), [Vite](https://vite.dev/), [TypeScript](https://www.typescriptlang.org/), [Vitest](https://vitest.dev/) | The editor itself and its build and test tools | Their respective teams | MIT, Apache-2.0 |
+| [CodeMirror](https://codemirror.net/) | The code editor on the Code tab | Marijn Haverbeke and contributors | MIT |
+| [Tauri](https://tauri.app/) | The desktop app's window and its Save and Open windows | The Tauri Programme within the Commons Conservancy | MIT or Apache-2.0 |
+| [Svelte](https://svelte.dev/), [Vite](https://vite.dev/), [TypeScript](https://www.typescriptlang.org/), [Vitest](https://vitest.dev/) | The app itself and its build and test tools | Their respective teams | MIT, Apache-2.0 |
 | [Anthropic SDK](https://github.com/anthropics/anthropic-sdk-typescript) | Talks to Claude when you use the AI helper with an Anthropic key | Anthropic | Apache-2.0 |
 
 The built app includes a file with the full licence text of every package
@@ -39,7 +41,9 @@ Cartwright uses no code from these, but it would not exist without them.
   that shaped how Cartwright tests games.
 - **[8bitworkshop](https://8bitworkshop.com/)** by Steven Hugg, which proved
   that writing, building and running a 2600 game can all happen in a browser
-  tab, and his book *Making Games for the Atari 2600*.
+  tab, and his book *Making Games for the Atari 2600* (2016). It is where to
+  go for a debugger and for the other consoles of the time. Cartwright's Code
+  tab follows its lead for the 2600 alone.
 - **[VCS Game Maker](https://haroldo-ok.itch.io/vcs-game-maker)**, started by
   Haroldo O. Pinheiro, a visual, no-code 2600 game maker in the browser.
   Cartwright follows the trail it blazed.
@@ -72,6 +76,29 @@ Cartwright uses no code from these, but it would not exist without them.
   batari Basic pages, in practice the manual for the language.
 - **Nick Montfort and Ian Bogost**, for *Racing the Beam* (MIT Press, 2009),
   the book that explains why this odd machine shaped the games made for it.
+- **Paul Slocum**, for the *Atari 2600 Music and Sound Programming Guide*
+  (2003), which sets out which notes the console can play in tune, which
+  kinds of tone are worth using, and how to make drums. The Music tab's
+  choice of sounds and its drum settings follow it.
+- **Eckhard Stolberg**, for the *Sound Frequency and Waveform Guide* (2000),
+  which lists the frequency of every tone and pitch. The Music tab's notes
+  are checked against it. His tables build on **Ron Fries**'s TIASOUND and
+  **Glenn Saunders**'s note charts.
+- **Charles Sinnett** and **B. Watson**, who rebuilt the *Stella Programmer's
+  Guide* as text and then as a web page, which is the copy most people read.
+- **Robin Edwards**, for the open-source UnoCart 2600, and the makers of the
+  Harmony cartridge and the PlusCart, which put homebrew games onto real
+  consoles.
+
+The example programs on the Code tab were written for Cartwright. The
+assembly sprite example places its sprite with the "divide by 15" routine,
+which comes from Atari's *Battlezone* and was worked out and passed around on
+the Stella mailing list. `src/lib/toolchain.ts` adapts the build steps from
+Haroldo O. Pinheiro's batari-basic-js.
+
+Cartwright's Help tab was written from these sources. It explains things in
+its own words and links to the originals. If a passage is wrong, the mistake
+is Cartwright's, not theirs.
 
 ## A very short history
 

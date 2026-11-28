@@ -9,6 +9,11 @@
   --accent: #d9590b;
   --accent-text: #ffffff;
   --danger: #b42318;
+  --code-comment: #7a7062;
+  --code-keyword: #a8400a;
+  --code-number: #1f6f8b;
+  --code-name: #5b3fa0;
+  --code-label: #1d6b3c;
   color-scheme: light;
 }
 
@@ -24,6 +29,11 @@
     --accent: #f07a2b;
     --accent-text: #1a1209;
     --danger: #ff8a7a;
+    --code-comment: #9a8f80;
+    --code-keyword: #f59a55;
+    --code-number: #7cc4dc;
+    --code-name: #c3a6ff;
+    --code-label: #8fd6a4;
     color-scheme: dark;
   }
 }
@@ -39,6 +49,11 @@
   --accent: #f07a2b;
   --accent-text: #1a1209;
   --danger: #ff8a7a;
+  --code-comment: #9a8f80;
+  --code-keyword: #f59a55;
+  --code-number: #7cc4dc;
+  --code-name: #c3a6ff;
+  --code-label: #8fd6a4;
   color-scheme: dark;
 }
 

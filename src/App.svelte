@@ -1,46 +1,97 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import Assistant from './components/Assistant.svelte';
+  import Guide from './components/Guide.svelte';
+  import Help from './components/Help.svelte';
   import Learn from './components/Learn.svelte';
+  import MusicTab from './components/MusicTab.svelte';
   import ColorPicker from './components/ColorPicker.svelte';
   import RuleCards from './components/RuleCards.svelte';
   import ScreenEditor from './components/ScreenEditor.svelte';
   import SpriteEditor from './components/SpriteEditor.svelte';
   import Tv from './components/Tv.svelte';
   import { generate, VARIABLES_TOTAL } from './lib/codegen';
+  import type { CompileResult } from './lib/compile-core';
+  import { chooseFile, safeFileName, saveFile } from './lib/files';
+  import { GUIDE_STEPS, HELP_SECTIONS } from './lib/help';
   import { compileInWorker } from './lib/compiler';
   import { emptyRows, MAX_LIVES, PLAYFIELD_HEIGHT, PLAYFIELD_WIDTH } from './lib/project';
+  import { addProgram, loadShelf, saveShelf } from './lib/programs';
   import { loadProject, normalize, saveProject } from './lib/storage';
 
   let project = $state(loadProject());
   let tv: Tv;
 
-  type Tab = 'sprites' | 'screen' | 'rules' | 'ai' | 'learn';
+  type Tab = 'sprites' | 'screen' | 'rules' | 'music' | 'code' | 'ai' | 'learn' | 'help';
   const TABS: { id: Tab; label: string }[] = [
     { id: 'sprites', label: 'Sprites' },
     { id: 'screen', label: 'Screen' },
     { id: 'rules', label: 'Rules' },
+    { id: 'music', label: 'Music' },
+    { id: 'code', label: 'Code' },
     { id: 'ai', label: 'AI helper' },
     { id: 'learn', label: 'Learn' },
+    { id: 'help', label: 'Help' },
   ];
   const TAB_KEY = 'cartwright.tab';
-  function rememberedTab(): Tab {
+  const GUIDE_KEY = 'cartwright.guide';
+  const remember = (key: string, value: string) => {
     try {
-      const saved = localStorage.getItem(TAB_KEY);
-      if (TABS.some((t) => t.id === saved)) return saved as Tab;
-    } catch {
-      // No storage: start on the first tab.
-    }
-    return 'sprites';
-  }
-  let tab = $state<Tab>(rememberedTab());
-  function showTab(id: Tab) {
-    tab = id;
-    try {
-      localStorage.setItem(TAB_KEY, id);
+      localStorage.setItem(key, value);
     } catch {
       // Not fatal.
     }
+  };
+  const recall = (key: string): string | null => {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  };
+
+  // A link can open the help directly: "#help" or "#help-words".
+  function helpFromAddress(): string | null {
+    const match = /^#help(?:-([a-z]+))?$/.exec(location.hash);
+    if (!match) return null;
+    return HELP_SECTIONS.some((s) => s.id === match[1]) ? match[1] : 'start';
+  }
+  const linkedHelp = helpFromAddress();
+
+  function rememberedTab(): Tab {
+    const saved = recall(TAB_KEY);
+    return TABS.some((t) => t.id === saved) ? (saved as Tab) : 'sprites';
+  }
+  let tab = $state<Tab>(linkedHelp ? 'help' : rememberedTab());
+  let helpSection = $state(linkedHelp ?? 'start');
+  function showTab(id: Tab) {
+    tab = id;
+    remember(TAB_KEY, id);
+  }
+  function showHelp(section: string) {
+    helpSection = section;
+    showTab('help');
+  }
+
+  // The first-game walkthrough. "new" means nobody has been asked yet,
+  // a number is the step in progress, "done" means leave them alone.
+  function rememberedGuide(): number | 'new' | 'done' {
+    const saved = recall(GUIDE_KEY);
+    if (saved === null) return 'new';
+    const step = Number(saved);
+    return saved !== 'done' && Number.isInteger(step) && step >= 0 && step < GUIDE_STEPS.length ? step : 'done';
+  }
+  let guide = $state<number | 'new' | 'done'>(rememberedGuide());
+  function setGuide(step: number) {
+    guide = Math.min(GUIDE_STEPS.length - 1, Math.max(0, step));
+    remember(GUIDE_KEY, String(guide));
+    const wanted = GUIDE_STEPS[guide].tab;
+    if (wanted) showTab(wanted);
+    else if (tab === 'help') showTab('sprites');
+  }
+  function closeGuide() {
+    guide = 'done';
+    remember(GUIDE_KEY, 'done');
   }
 
   type Status =
@@ -48,9 +99,16 @@
     | { kind: 'building' }
     | { kind: 'running'; used: number; free: number }
     | { kind: 'rom'; name: string }
+    | { kind: 'code'; name: string }
+    | { kind: 'tune'; what: string }
     | { kind: 'error'; message: string; details: string[] };
   let status = $state<Status>({ kind: 'idle' });
   let lastRom: Uint8Array | null = $state(null);
+  /** The file name Download ROM will offer, without its ending. */
+  let lastRomName = '';
+  // The Code tab is loaded when first opened, because the editor is large.
+  let codeTab = $state<{ run: () => Promise<void> }>();
+  let musicTab = $state<{ run: () => Promise<void> }>();
   let autoUpdate = $state(true);
   let hasPlayed = $state(false);
 
@@ -75,6 +133,54 @@
     }
   });
 
+  /** The Play button: runs the open program on the Code tab, and the game everywhere else. */
+  function pressPlay() {
+    if (tab === 'code' && codeTab) return codeTab.run();
+    if (tab === 'music' && musicTab) return musicTab.run();
+    return play();
+  }
+
+  /** Plays a tune, or one note, from the Music tab. */
+  async function playTune(rom: Uint8Array, what: string, fileName: string) {
+    clearTimeout(rebuildTimer);
+    lastRom = rom;
+    lastRomName = fileName;
+    try {
+      await tv.play(rom);
+      status = { kind: 'tune', what };
+    } catch (e) {
+      status = { kind: 'error', message: `The emulator could not play the tune. ${String((e as Error).message ?? e)}`, details: [] };
+    }
+  }
+
+  async function stopPlaying() {
+    clearTimeout(rebuildTimer);
+    await tv.stop();
+    hasPlayed = false;
+    status = { kind: 'idle' };
+  }
+
+  /** Puts a program on the Code tab's shelf and goes there. */
+  function openAsCode(fileName: string, source: string) {
+    const shelf = loadShelf();
+    addProgram(shelf, fileName, source);
+    saveShelf(shelf);
+    showTab('code');
+  }
+
+  /** Plays a program written on the Code tab. */
+  async function playCode(rom: Uint8Array, name: string, _result: CompileResult) {
+    clearTimeout(rebuildTimer);
+    lastRom = rom;
+    lastRomName = name.replace(/\.[^.]+$/, '');
+    try {
+      await tv.play(rom);
+      status = { kind: 'code', name };
+    } catch (e) {
+      status = { kind: 'error', message: `The emulator could not play ${name}. ${String((e as Error).message ?? e)}`, details: [] };
+    }
+  }
+
   async function play() {
     let source: string;
     try {
@@ -90,6 +196,7 @@
       return;
     }
     lastRom = result.rom;
+    lastRomName = project.name;
     try {
       await tv.play(result.rom);
       hasPlayed = true;
@@ -120,14 +227,44 @@
     }
   }
 
-  function download() {
+  let fileNote = $state('');
+  async function download() {
     if (!lastRom) return;
-    const blob = new Blob([lastRom as BlobPart], { type: 'application/octet-stream' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = (project.name.trim() || 'game').replace(/[^\w.-]+/g, '-') + '.bin';
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    try {
+      await saveFile(`${safeFileName(lastRomName, 'game')}.bin`, lastRom, { description: 'Atari 2600 cartridge', extensions: ['bin'] });
+    } catch (e) {
+      fileNote = `The cartridge could not be saved. ${String((e as Error).message ?? e)}`;
+    }
+  }
+
+  // A project file is the Sprites, Screen and Rules game as plain text (JSON).
+  async function saveProjectFile() {
+    fileNote = '';
+    try {
+      await saveFile(`${safeFileName(project.name, 'game')}.cartwright.json`, JSON.stringify($state.snapshot(project), null, 2), {
+        description: 'Cartwright project',
+        extensions: ['json'],
+      });
+    } catch (e) {
+      fileNote = `The project could not be saved. ${String((e as Error).message ?? e)}`;
+    }
+  }
+
+  async function openProjectFile() {
+    fileNote = '';
+    const file = await chooseFile('.json');
+    if (!file) return;
+    try {
+      const raw: unknown = JSON.parse(await file.text());
+      if (typeof raw !== 'object' || raw === null || !('playfield' in raw) || !('player' in raw)) {
+        throw new Error('It is not a Cartwright project.');
+      }
+      if (!confirm(`Replace your game with "${file.name}"? Save the one you have first if you want to keep it.`)) return;
+      project = normalize(raw as Partial<typeof project>);
+      showTab('sprites');
+    } catch (e) {
+      fileNote = `That file could not be opened. ${String((e as Error).message ?? e)}`;
+    }
   }
 
   function startOver() {
@@ -160,18 +297,35 @@
     <input bind:value={project.name} maxlength="40" />
   </label>
   <div class="actions">
-    <button type="button" class="primary" onclick={play} disabled={status.kind === 'building'}>
-      {status.kind === 'building' ? 'Building…' : hasPlayed && status.kind !== 'rom' ? 'Restart' : 'Play'}
+    <button type="button" class="primary" onclick={pressPlay} disabled={status.kind === 'building'}>
+      {status.kind === 'building'
+        ? 'Building…'
+        : (tab === 'code' ? status.kind === 'code' : tab === 'music' ? false : hasPlayed && status.kind === 'running')
+          ? 'Restart'
+          : 'Play'}
     </button>
     <button type="button" onclick={download} disabled={!lastRom} title="Save the cartridge file (.bin) for Stella or a real console">
       Download ROM
     </button>
+    <button type="button" class="quiet" onclick={saveProjectFile} title="Save the Sprites, Screen and Rules game as a file you can open again">Save project</button>
+    <button type="button" class="quiet" onclick={openProjectFile}>Open project</button>
     <button type="button" class="quiet" onclick={startOver}>Start over</button>
   </div>
 </header>
 
 <main class="layout">
   <section class="editors">
+    {#if guide === 'new'}
+      <aside class="offer" aria-label="First game walkthrough">
+        <span><strong>First time here?</strong> A {GUIDE_STEPS.length}-step walkthrough turns the starter game into your own.</span>
+        <span class="offer-buttons">
+          <button type="button" class="small primary" onclick={() => setGuide(0)}>Show me</button>
+          <button type="button" class="small quiet" onclick={closeGuide}>No thanks</button>
+        </span>
+      </aside>
+    {:else if guide !== 'done'}
+      <Guide step={guide} onstep={setGuide} onclose={closeGuide} />
+    {/if}
     <div class="tabs" role="tablist" aria-label="What to edit">
       {#each TABS as t}
         <button type="button" role="tab" aria-selected={tab === t.id} class:on={tab === t.id} onclick={() => showTab(t.id)}>
@@ -183,7 +337,10 @@
     {#if tab === 'sprites'}
       <div class="panel">
         <h2>Player</h2>
-        <p class="help">The sprite you steer. 8 pixels wide, up to 16 tall, one colour. Click or drag to draw.</p>
+        <p class="help">
+          The sprite you steer. 8 pixels wide, up to 16 tall, one colour. Click or drag to draw.
+          <button type="button" class="more" onclick={() => showHelp('machine')}>Why so small?</button>
+        </p>
         <SpriteEditor bind:sprite={project.player.sprite} backgroundColor={project.backgroundColor} label="Player sprite">
           <label class="field">
             <span>Speed</span>
@@ -242,6 +399,7 @@
         <p class="help">
           The background picture: 32 blocks across, 11 down. Blocks are tall because the 2600 draws them that way.
           The sprites are shown where they start.
+          <button type="button" class="more" onclick={() => showHelp('tabs')}>More about this tab</button>
         </p>
         <ScreenEditor bind:project />
         <div class="controls inline">
@@ -263,10 +421,34 @@
         <h2>AI helper</h2>
         <Assistant bind:project />
       </div>
+    {:else if tab === 'music'}
+      <div class="panel">
+        <h2>Music</h2>
+        <MusicTab bind:this={musicTab} bind:project {autoUpdate} onplay={playTune} onstop={stopPlaying} oncode={openAsCode} onhelp={showHelp} />
+      </div>
+    {:else if tab === 'code'}
+      <div class="panel">
+        <h2>Code</h2>
+        {#await import('./components/CodeTab.svelte')}
+          <p class="help">Loading the editor…</p>
+        {:then { default: CodeTab }}
+          <CodeTab bind:this={codeTab} {project} {autoUpdate} onplay={playCode} onhelp={showHelp} />
+        {:catch}
+          <p class="notice error">The editor could not be loaded. Reload the page and try again.</p>
+        {/await}
+      </div>
+    {:else if tab === 'help'}
+      <div class="panel">
+        <h2>Help</h2>
+        <Help bind:section={helpSection} onguide={() => setGuide(0)} />
+      </div>
     {:else}
       <div class="panel">
         <h2>Rules</h2>
-        <p class="help">Rules turn a drawing into a game. Each one says what happens, and when.</p>
+        <p class="help">
+          Rules turn a drawing into a game. Each one says what happens, and when.
+          <button type="button" class="more" onclick={() => showHelp('tabs')}>What each rule does</button>
+        </p>
         <div class="controls inline settings">
           <label class="field">
             <span>Lives at the start</span>
@@ -277,6 +459,10 @@
             </select>
           </label>
           <ColorPicker bind:value={project.scoreColor} label="Score and lives" />
+          <label class="check">
+            <input type="checkbox" bind:checked={project.playSong} />
+            Play the tune from the Music tab
+          </label>
         </div>
         <RuleCards bind:rules={project.rules} enemyName={project.enemy.name} />
       </div>
@@ -290,6 +476,10 @@
         Building your cartridge…
       {:else if status.kind === 'running'}
         <span>Running. Arrow keys move, Space is the fire button.</span>
+      {:else if status.kind === 'tune'}
+        <span>Playing {status.what}. Download ROM saves it as a cartridge.</span>
+      {:else if status.kind === 'code'}
+        <span>Running {status.name}. Arrow keys move, Space is the fire button.</span>
       {:else if status.kind === 'rom'}
         <span>Playing {status.name}. Arrow keys move, Space is the fire button. Press Play to go back to your game.</span>
       {:else if status.kind === 'error'}
@@ -302,7 +492,11 @@
       {/if}
     </div>
 
-    {#if !generated.ok}
+    {#if fileNote}<p class="notice error" role="alert">{fileNote}</p>{/if}
+
+    {#if tab === 'code'}
+      <!-- The notes and meters below are about the Sprites, Screen and Rules game. -->
+    {:else if !generated.ok}
       <p class="notice error">{generated.message}</p>
     {:else if generated.warnings.length}
       <ul class="notice">
@@ -317,7 +511,7 @@
       Update the game as I edit
     </label>
 
-    {#if status.kind === 'running'}
+    {#if status.kind === 'running' && tab !== 'code'}
       {@const pct = Math.round((status.used / ROM_SIZE) * 100)}
       <div class="meter">
         <div class="meter-label">
@@ -329,11 +523,11 @@
         </div>
       </div>
     {/if}
-    {#if generated.ok}
+    {#if generated.ok && tab !== 'code'}
       {@const pct = Math.round((generated.variablesUsed / VARIABLES_TOTAL) * 100)}
       <div class="meter">
         <div class="meter-label">
-          <span>Memory for the game</span>
+          <span>Memory for the game <button type="button" class="more" onclick={() => showHelp('tabs')}>What uses it?</button></span>
           <span>{generated.variablesUsed} of {VARIABLES_TOTAL} bytes ({pct}%)</span>
         </div>
         <div class="bar" role="meter" aria-valuemin="0" aria-valuemax={VARIABLES_TOTAL} aria-valuenow={generated.variablesUsed} aria-label="Game memory used">
@@ -342,7 +536,7 @@
       </div>
     {/if}
 
-    {#if generated.ok}
+    {#if generated.ok && tab !== 'code'}
       <details class="code">
         <summary>See the code Cartwright wrote</summary>
         <p class="help">This is batari Basic, a simple language for the 2600. Cartwright writes it for you from what you draw and the rules you set. Reading it is a good way to learn.</p>
@@ -354,6 +548,7 @@
 
 <footer class="credits">
   Cartwright is free software under the GPL-3.0, built on batari Basic, DASM and 6502.ts.
+  <button type="button" class="more" onclick={() => showHelp('start')}>Help</button>
   <a href="https://github.com/michael-borck/cartwright" target="_blank" rel="noreferrer">Source code</a>
   <a href="https://github.com/michael-borck/cartwright/blob/main/ACKNOWLEDGEMENTS.md" target="_blank" rel="noreferrer">Credits and history</a>
   <a href="./third-party-licenses.txt" target="_blank" rel="noreferrer">Licences of the software inside</a>
@@ -370,6 +565,38 @@
   }
   .credits a {
     color: inherit;
+  }
+  .more {
+    border: 0;
+    background: none;
+    padding: 0;
+    font-size: inherit;
+    color: var(--accent);
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .credits .more {
+    color: inherit;
+  }
+  .offer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    background: var(--surface);
+    border: 1px solid var(--accent);
+    border-left-width: 4px;
+    border-radius: 12px;
+    padding: 10px 14px;
+    font-size: 14px;
+  }
+  .offer-buttons {
+    display: flex;
+    gap: 8px;
+  }
+  .offer .primary {
+    min-width: 0;
   }
   .topbar {
     display: flex;

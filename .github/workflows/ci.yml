@@ -1,0 +1,21 @@
+# The gate for pull requests: type check, tests and build.
+# Shared pipeline: michael-borck/app-hq/.github/workflows/ci-node.yml
+# See michael-borck/app-hq/patterns/git-workflow.md
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    uses: michael-borck/app-hq/.github/workflows/ci-node.yml@main
+    with:
+      node-version: '24'

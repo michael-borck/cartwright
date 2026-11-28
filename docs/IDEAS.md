@@ -3,14 +3,36 @@
 Notes on things we discussed and decided to leave for later, with the reasons,
 so they can be picked up again without redoing the thinking.
 
-Last updated: 2026-11-28.
+Last updated: 2026-11-28 (Help, Code and Music tabs; desktop app; change of direction).
+
+## Direction (decided 28 November 2026)
+
+Cartwright is a workshop for the Atari 2600 and nothing else: what
+8bitworkshop is for many machines, for this one. The person chooses how to
+work. Draw and set rules, write batari Basic, write assembly, or move between
+them. AI is offered and never required. Something small that teaches one idea
+is as welcome as a whole game.
+
+This replaces the earlier line "do not become a code editor".
+
+What follows from it:
+
+- Every feature has to work with no AI and with no code.
+- The visual side and the code side share the game screen, the compiler and
+  the help. Code can start from a visual game, as a copy.
+- Explanations in plain words are part of each feature, not an extra.
 
 ## Agreed order of work
 
 1. Rule cards and a second sprite. **Done.**
 2. AI helper inside the app, using your own key. **Done.**
-3. Desktop app and an MCP server.
-4. Revisit the engine only when a specific game idea won't fit.
+3. Help tab, Code tab, Music tab, project files, desktop app. **Done**
+   (desktop built and checked on a Mac only).
+4. Rebuild current batari Basic for the browser. Now the most useful next
+   step, because people type their own code into it.
+5. A debugger for the Code tab.
+6. MCP server.
+7. Revisit the visual engine only when a specific game idea won't fit.
 
 ## The engine: batari Basic for now
 
@@ -48,11 +70,107 @@ JavaScript. It works, but it is an old build that has not been updated since
 - Including `6lives.asm` (life icons) together with `no_blank_lines` fails with
   "Label mismatch". Cartwright shows lives as bars beside the score instead.
 
+Learned since (November 2026):
+
+- The compiled files inside `batari-basic` were copied from 8bitworkshop in
+  January 2021, so they are Steven Hugg's build. Which batari Basic version
+  they are is not recorded anywhere I could find.
+- It is an older dialect than the Random Terrain manual describes. It rejects
+  `;` comments, and only 1 of the manual's 64 example programs builds with it
+  unchanged. Cartwright is unaffected because it writes `rem` comments.
+- batari Basic 1.1d builds from source on a Mac in seconds with a stock C
+  compiler, and built 71 of 80 example programs. The current upstream release
+  is v1.9 (October 2025).
+- Licence check: the 1.1d archive's README says "free of charge but not in the
+  public domain". The current repository says GPL v2 for the compiler and CC0
+  for its 2600 routines, with games yours to license. Build from the current
+  repository, not from an old archive.
+
 The fix is to recompile current batari Basic and DASM to WebAssembly with
 Emscripten. That replaces one dependency; the app does not need rewriting.
 A desktop app could bundle the native compiler instead, but then the web and
 desktop versions would behave differently, so one WebAssembly build for both
 is the better route.
+
+## Music tab
+
+**Done:** a two-channel step grid whose rows are the notes the console can
+play in tune; four sounds; speed, length, repeat, volume and fade; hearing a
+note as you add it; the tune inside a visual game; the tune as batari Basic
+or assembly on the Code tab; tune files; a cartridge that plays the tune.
+
+How it works:
+
+- A note's frequency is 31,440 divided by the tone's own divisor and by the
+  pitch plus one. The divisors are 2 (tone 4), 6 (tone 12), 15 (tone 1) and
+  31 (tone 6). This matches Stolberg's table.
+- Playing means writing a small assembly player with the tune in it, building
+  it, and running it in the emulator. That takes under a tenth of a second,
+  and the sound is the emulated chip's, not an imitation.
+- In a game the tune's first channel uses the console's second sound channel.
+  Its second channel uses the first, and waits while a sound effect plays.
+
+Not checked: nobody has listened to it. The tests read the numbers sent to the
+sound chip, which proves the right notes are asked for in the right order, not
+that it sounds good.
+
+Not done:
+
+- A moving marker that shows where the tune has got to.
+- Drag to paint, copy and paste a bar, undo.
+- Notes longer than one step, and a different volume for each note.
+- More than one tune, and choosing a tune for the title screen or game over.
+- A rule action "play the tune" or "stop the tune".
+- Importing TIATracker songs, the format the homebrew scene uses.
+- PAL tuning. The same numbers play about 13 cents lower there.
+- Keyboard use. The grid works with a mouse or a finger only, which is poor
+  for people who cannot use either.
+
+## Code tab
+
+**Done:** an editor (CodeMirror) for batari Basic and 4K assembly; notes on
+hover for registers, processor instructions and batari Basic words; mistakes
+marked on the line with a reason; a lines-per-frame check after every build;
+six example programs with tests; save and open files; "copy my game here as
+code"; an optional AI explanation.
+
+How it works, for whoever picks it up next:
+
+- `src/lib/toolchain.ts` runs the compiled tools itself, with its own stand-in
+  for their "exit", so a bad program reports an error. Before this, most
+  batari Basic syntax errors stopped the compiler with no message.
+- Assembler errors point at generated assembly. batari Basic writes each
+  source line into its output as a comment, and `sourceLines` uses that to
+  find the line the person wrote.
+- When a name is missing, the assembler also lists a few dozen names batari
+  Basic tests for but does not need. Only names used in the person's own
+  code are reported.
+- `;` comments are turned into `rem` before compiling. With that, 41 of the
+  manual's 64 examples build, up from 1.
+- The frame check runs the cartridge in the worker for 80 frames and compares
+  every frame with 262 lines. It caught two of my own templates (263 and 261
+  lines) while I was writing them.
+
+Not done:
+
+- **Debugger.** Pause, step a frame, step an instruction, breakpoints, a view
+  of the 128 bytes of memory with batari Basic's variable names, the chip
+  registers. 6502.ts has the internals. This is the biggest gap against
+  8bitworkshop.
+- **Where the time goes.** Show which lines of a frame the program spent in
+  its own code, not only how many lines there were.
+- **Bigger cartridges.** batari Basic's bankswitching may work already
+  (`set romsize 8k`); untested. DPC+ needs the newer compiler.
+- **Several files** in one program, and `include` of your own files.
+- **PAL.** The frame check and the emulator assume NTSC.
+- **Cycle counts** beside each assembly line, from the listing.
+- **Graphics helpers.** Draw a sprite in the pixel grid and paste it into the
+  code as `%` rows. The grids already exist.
+- **Going back.** Code to visual project is not possible in general. A copy
+  made from a visual game could keep a link, so the person can see what
+  changed.
+- The Learn tab's disassembly could open in the Code tab as an `.asm` file.
+- Two way-out buttons: open in 8bitworkshop, open in Stella (desktop).
 
 ## Emulators and debugging
 
@@ -105,8 +223,50 @@ Found while building it:
 
 ## Desktop app
 
-Wrap the web app in Tauri (smaller downloads than Electron). Adds saving and
-opening project files, and a home for the MCP server.
+**Done:** a Tauri shell (`src-tauri/`), `npm run desktop` and
+`npm run desktop:build`. The Mac app is about 12 MB and its disk image under
+4 MB.
+
+Releases follow the app-hq playbook. `.github/workflows/release.yml` calls
+app-hq's shared `tauri-release.yml`: a `v*` tag runs the tests, builds four
+targets (macOS arm64 and Intel, Ubuntu, Windows), signs and notarizes macOS
+with the fleet's Developer ID, and publishes the release. A manual run is a
+signing check only. `.github/workflows/ci.yml` calls the shared `ci-node.yml`
+on every pull request.
+
+Before the first release, in app-hq:
+
+1. Add `michael-borck/cartwright tauri` to `scripts/apple-signing-repos.txt`
+   and run `scripts/sync-apple-secrets.sh --apply`. The repository has no
+   secrets yet, so the release workflow will stop at "Missing
+   APPLE_CERTIFICATE".
+2. Add Cartwright to `registry/apps.yaml`.
+3. Run the release workflow by hand once. That is the notarize check.
+4. Protect `main` with `scripts/protect-default-branch.sh`, with the CI job
+   `validate` as the required check.
+
+Checked on this Mac: the app starts, builds and plays the visual game, builds
+and plays a Code tab program, and the Learn tab reads a cartridge, with no
+errors. A temporary build reported these from inside the window.
+
+Not checked: the Save and Open windows, sound, the keyboard, and anything on
+Windows or Linux. Neither workflow has run yet.
+
+Things to know:
+
+- **Windows is not signed.** It shows a SmartScreen warning. app-hq's runbook
+  prefers Azure Trusted Signing when that is set up. A build made on your own
+  Mac with `npm run desktop:build` is not signed either; only the release
+  workflow signs.
+- **exFAT drives.** macOS writes `._name` files beside every file on them, and
+  Tauri's build stops when it finds one in `src-tauri/capabilities`.
+  `scripts/desktop.mjs` removes them and keeps Rust's build folder on the
+  main disk.
+- The web and desktop versions use the same compiled compiler on purpose, so
+  a program behaves the same in both.
+
+Still to come here: the MCP server, "Open in Stella", automatic updates, and
+opening a `.bas`, `.asm` or project file by double-clicking it.
 
 ## More game
 
@@ -115,7 +275,6 @@ opening project files, and a home for the MCP server.
   sprite touches a wall.
 - More actions: speed up, change colour, switch screen.
 - Several screens (rooms) and a title screen.
-- Music, probably by importing TIATracker songs.
 - Sprite animation frames.
 - PAL television support.
 - Touch controls, so games can be played on a phone.
@@ -144,6 +303,70 @@ Ideas not done:
   and saving the result). Left out on purpose: unlike everything else here,
   all it can produce is a changed copy of someone else's game. Borrowing a
   sprite into your own game is the supported route.
+
+## Help
+
+**Done:** a Help tab with a seven-step walkthrough, a description of every tab
+and rule, the reasons for the console's limits, a glossary, common problems
+and a reading list. The words are in `src/lib/help.ts`. `#help` or
+`#help-words` in the address opens it directly.
+
+Rules for whoever adds to it:
+
+- Write it fresh and link to the original. Hardware facts are free to
+  restate; other people's wording and code are not.
+- Read numbers from the code. A new rule type without a help entry is a
+  compile error, and a test checks the memory table against the generator.
+- Credit any new source in `ACKNOWLEDGEMENTS.md`.
+
+Ideas not done:
+
+- Have the walkthrough notice when a step is finished, and point at the
+  control it is talking about.
+- A second walkthrough that builds a coin-collecting game from an empty
+  project.
+- Explain the generated code line by line, beside the code view. The comments
+  in it already use the rule-card words.
+- Screenshots or short clips in the help. None yet, so it stays small.
+- Help in other languages. All the words are in one file, which makes this
+  possible.
+
+## Compared with 8bitworkshop
+
+Checked against its source in November 2026. The two do different jobs.
+
+| | Cartwright | 8bitworkshop |
+| --- | --- | --- |
+| You make a game by | Drawing and choosing rules, or writing code | Writing code |
+| Languages | None needed; batari Basic and assembly if wanted | Assembly, batari Basic, C, Wiz and more |
+| Consoles | Atari 2600 | About 36 platforms |
+| What a game can be | Visual: two sprites, one screen. Code: anything in 4K | Anything the console can do |
+| Debugger | None. A lines-per-frame check only | Step, step back, breakpoints, memory, a per-scanline timing view |
+| Errors | Mapped to your line, in plain words | The compiler's own messages |
+| Help while typing | Notes on registers, instructions and commands | None found |
+| Desktop app | Yes | Not offered |
+| Sprite editor | Its own grids | Edits pictures written in the source code |
+| Opens an existing ROM | Yes, and explains it | Runs from source; a ROM opens as raw bytes |
+| AI | Optional helper that fills in the project | None |
+| Saving | Browser, plus files | Browser, GitHub sync, share links, ZIP |
+| Learning material | Help tab, walkthrough, 6 examples | About 37 example programs and a book |
+| Maturity | New, one person | About ten years old, still maintained |
+
+What to take from it:
+
+- **A way out.** "Open this in 8bitworkshop" for the generated code, so nobody
+  is stuck at Cartwright's ceiling. 8bitworkshop accepts code in a share link.
+  Check first that its batari Basic accepts what Cartwright writes.
+- **Share links.** A Cartwright project is small enough to fit in an address.
+- **GitHub sync.** Project files are done; syncing is not.
+- **A recording.** It makes a short GIF of the game. Good for showing off.
+- **Timing view.** Its view of where each scanline's time goes is the grown-up
+  version of our planned "time per frame" meter.
+- It can run the same emulator Cartwright uses (6502.ts) as an alternative to
+  its default, Javatari.
+
+The batari Basic compiler is the same build in both, so Cartwright's limits
+with the manual's newer commands are 8bitworkshop's limits too.
 
 ## Copyright position
 

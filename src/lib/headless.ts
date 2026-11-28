@@ -1,7 +1,7 @@
 // Runs a ROM in the 6502.ts emulator without a window and returns screen
 // frames, so tests (and later an AI assistant) can check what a game draws.
 import type RGBASurfaceInterface from '6502.ts/lib/video/surface/RGBASurfaceInterface';
-import { createConsole } from './learn/machine';
+import { createConsole, videoChip } from './learn/machine';
 
 export interface Frame {
   width: number;
@@ -28,7 +28,21 @@ export interface HeadlessGame {
   longestFrame(): number;
   /** Shortest frame seen so far, in scanlines. */
   shortestFrame(): number;
+  /** Forgets the frame lengths seen so far, to measure from here on. */
+  forgetFrames(): void;
+  /** Everything the program has sent to the sound chip so far, in order. */
+  sound: SoundWrite[];
 }
+
+/** One setting sent to the sound chip. */
+export interface SoundWrite {
+  /** The frame it happened on, counted from switch-on. */
+  frame: number;
+  /** AUDC0, AUDC1, AUDF0, AUDF1, AUDV0 or AUDV1. */
+  register: string;
+  value: number;
+}
+const SOUND_REGISTERS: Record<number, string> = { 0x15: 'AUDC0', 0x16: 'AUDC1', 0x17: 'AUDF0', 0x18: 'AUDF1', 0x19: 'AUDV0', 0x1a: 'AUDV1' };
 
 export async function startHeadless(rom: Uint8Array): Promise<HeadlessGame> {
   const board = await createConsole(rom);
@@ -68,6 +82,15 @@ export async function startHeadless(rom: Uint8Array): Promise<HeadlessGame> {
     lineAtLastFrame = lineNow;
     last = { width, height, pixels: new Uint32Array(surface.getBuffer() as Uint32Array) };
   });
+  // Listen in on what the program sends to the sound chip.
+  const sound: SoundWrite[] = [];
+  const chip = videoChip(board);
+  const write = chip.write.bind(chip);
+  chip.write = (address: number, value: number) => {
+    const register = SOUND_REGISTERS[address & 0x3f];
+    if (register) sound.push({ frame: frames, register, value: value & (register.startsWith('AUDF') ? 0x1f : 0x0f) });
+    write(address, value);
+  };
   board.boot();
 
   const joystick = board.getJoystick0();
@@ -99,6 +122,11 @@ export async function startHeadless(rom: Uint8Array): Promise<HeadlessGame> {
     },
     longestFrame: () => longest,
     shortestFrame: () => shortest,
+    forgetFrames() {
+      longest = 0;
+      shortest = Infinity;
+    },
+    sound,
   };
 }
 

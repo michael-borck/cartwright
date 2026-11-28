@@ -1,0 +1,646 @@
+<script lang="ts">
+  // The manual, inside the app. The words live in ../lib/help.ts; numbers that
+  // the app also uses are read from the code so the two cannot disagree.
+  import { VARIABLES_TOTAL } from '../lib/codegen';
+  import { EXAMPLES } from '../lib/examples';
+  import { IN_TUNE_CENTS, VOICES } from '../lib/music';
+  import {
+    ACTION_HELP,
+    BEHAVIOR_HELP,
+    GUIDE_STEPS,
+    HELP_SECTIONS,
+    MEMORY_BYTES,
+    PACE_HELP,
+    READING,
+    SOUND_HELP,
+    TRIGGER_HELP,
+    WORDS,
+  } from '../lib/help';
+  import {
+    ACTION_TYPES,
+    MAX_LIVES,
+    PLAYFIELD_HEIGHT,
+    PLAYFIELD_WIDTH,
+    SCORE_STEPS,
+    SOUND_NAMES,
+    SPRITE_MAX_HEIGHT,
+    SPRITE_WIDTH,
+    TRIGGER_TYPES,
+    type Behavior,
+    type Pace,
+  } from '../lib/project';
+
+  interface Props {
+    /** Which part of the help is showing. */
+    section: string;
+    /** Starts the first-game walkthrough. */
+    onguide: () => void;
+  }
+  let { section = $bindable(), onguide }: Props = $props();
+
+  const BEHAVIORS: { id: Behavior; label: string }[] = [
+    { id: 'still', label: 'Stays still' },
+    { id: 'chase', label: 'Chases the player' },
+    { id: 'patrol-h', label: 'Walks left and right' },
+    { id: 'patrol-v', label: 'Walks up and down' },
+  ];
+  const PACES: Pace[] = ['slow', 'medium', 'fast'];
+
+  const M = MEMORY_BYTES;
+  const MEMORY_COSTS: { what: string; bytes: string }[] = [
+    { what: 'Walls are solid', bytes: `${M.solidWalls}` },
+    { what: 'A second sprite that moves', bytes: `${M.movingSprite}, or ${M.movingSprite + M.patrolExtra} if it walks back and forth` },
+    { what: 'Any "touches" rules', bytes: `${M.touchRules}` },
+    { what: 'Any "fire button" rules', bytes: `${M.fireRules}` },
+    { what: 'Timer rules', bytes: `${M.timerRules}, plus ${M.eachTimerRule} for each timer rule` },
+    { what: 'Lives', bytes: `${M.lives}` },
+    { what: 'Any sound', bytes: `${M.sound}` },
+    { what: '"End the game"', bytes: `${M.gameOver}` },
+    { what: 'The tune playing in the game', bytes: `${M.tune}, plus ${M.eachTuneChannel} for each channel with notes in it` },
+  ];
+
+  let filter = $state('');
+  const shownWords = $derived.by(() => {
+    const wanted = filter.trim().toLowerCase();
+    if (!wanted) return WORDS;
+    return WORDS.filter((w) => w.term.toLowerCase().includes(wanted) || w.meaning.toLowerCase().includes(wanted));
+  });
+
+  const current = $derived(HELP_SECTIONS.some((s) => s.id === section) ? section : 'start');
+</script>
+
+<nav class="sections" aria-label="Help sections">
+  {#each HELP_SECTIONS as s}
+    <button type="button" class="small" class:on={current === s.id} aria-current={current === s.id ? 'page' : undefined} onclick={() => (section = s.id)}>
+      {s.label}
+    </button>
+  {/each}
+</nav>
+
+<div class="manual">
+  {#if current === 'start'}
+    <p>
+      Cartwright makes Atari 2600 games, and there are two ways to work. You can draw two sprites, paint a
+      screen, and write rules as sentences that start with "When", and Cartwright writes the program. Or
+      you can write the program yourself on the Code tab. Both build a real cartridge.
+    </p>
+    <div class="callout">
+      <div>
+        <strong>New here? Take the walkthrough.</strong>
+        <p>{GUIDE_STEPS.length} short steps that change the starter game into your own. It stays on screen while you work.</p>
+      </div>
+      <button type="button" class="primary" onclick={onguide}>Start the walkthrough</button>
+    </div>
+
+    <h3>The short version</h3>
+    <ol>
+      <li>Press <strong>Play</strong> at the top of the page.</li>
+      <li>Click the game screen so that it listens to the keyboard.</li>
+      <li>Change something on the Sprites, Screen or Rules tab. The game restarts with your change.</li>
+      <li>Press <strong>Download ROM</strong> to keep the game as a cartridge file.</li>
+    </ol>
+
+    <h3>Controls</h3>
+    <table>
+      <tbody>
+        <tr><th scope="row">Arrow keys</th><td>The joystick</td></tr>
+        <tr><th scope="row">Space</th><td>The fire button</td></tr>
+        <tr><th scope="row">Restart, at the top</th><td>Builds the game again and starts it from the beginning</td></tr>
+      </tbody>
+    </table>
+    <p class="muted">The keys reach the game only after you click its screen. An orange outline shows that it is listening.</p>
+
+    <h3>Where your game is kept</h3>
+    <p>
+      Cartwright saves your project in this browser every time you change it. It is not sent anywhere, and it
+      is not in any other browser or on any other computer. Clearing this site's data deletes it.
+    </p>
+    <p>
+      <strong>Save project</strong> writes the Sprites, Screen and Rules game to a file on your computer.
+      <strong>Open project</strong> reads one back. Use them to keep a copy, to move a game to another
+      computer, or to send it to someone. Programs on the Code tab have their own Save and Open buttons.
+    </p>
+    <p>
+      <strong>Start over</strong> replaces your project with the starter game. It asks first, and it cannot be
+      undone.
+    </p>
+  {:else if current === 'tabs'}
+    <h3>Sprites</h3>
+    <p>
+      A sprite is a small picture that moves. You get two. Each is {SPRITE_WIDTH} pixels wide, up to
+      {SPRITE_MAX_HEIGHT} tall, and one colour. Click a square to switch it on or off, or drag to paint.
+      Cartwright ignores empty rows at the bottom, so a short sprite really is short in the game.
+    </p>
+    <p>
+      The <strong>player</strong> is the one the joystick steers. Speed is how many pixels it moves in each
+      frame, from 1 to 4. The screen is 160 pixels wide and there are 60 frames a second, so speed 4 crosses
+      the screen in under a second.
+    </p>
+    <p>
+      The <strong>second sprite</strong> is whatever your rules make it: an enemy, a coin, a door. Untick
+      "In the game" to leave it out. Its name appears in the rule cards.
+    </p>
+    <table>
+      <thead><tr><th scope="col">How it moves</th><th scope="col">What it does</th></tr></thead>
+      <tbody>
+        {#each BEHAVIORS as b}
+          <tr><th scope="row">{b.label}</th><td>{BEHAVIOR_HELP[b.id]}</td></tr>
+        {/each}
+      </tbody>
+    </table>
+    <p class="muted">
+      How fast: {#each PACES as pace, i}{i > 0 ? ', ' : ''}{pace} is {PACE_HELP[pace]}{/each}.
+    </p>
+
+    <h3>Screen</h3>
+    <p>
+      The background is a grid of blocks, {PLAYFIELD_WIDTH} across and {PLAYFIELD_HEIGHT} down. Each block
+      is half as wide as a sprite and as tall as 8 sprite rows, which is why the grid looks stretched. All
+      the blocks share one colour.
+    </p>
+    <ul>
+      <li><strong>Paint walls</strong> lets you click or drag to add and remove blocks.</li>
+      <li><strong>Place player</strong> and <strong>Place</strong> the second sprite set where each one starts. Click a block and the sprite's top-left corner goes there.</li>
+      <li><strong>Add border</strong> draws a wall round the edge. <strong>Clear</strong> removes every block.</li>
+      <li><strong>Walls are solid</strong> stops both sprites at the blocks. Untick it and the blocks are only decoration.</li>
+    </ul>
+    <p class="muted">
+      Cartwright does not stop you placing a sprite on top of a wall. A sprite that starts inside a solid wall
+      may not be able to move.
+    </p>
+
+    <h3>Rules</h3>
+    <p>
+      A rule is a card with one "When" and one or more steps. The steps run in order, top to bottom. Without
+      rules the sprites move and nothing else happens.
+    </p>
+    <table>
+      <thead><tr><th scope="col">When</th><th scope="col">How it behaves</th></tr></thead>
+      <tbody>
+        {#each TRIGGER_TYPES as type}
+          <tr><th scope="row">{TRIGGER_HELP[type].name}</th><td>{TRIGGER_HELP[type].detail}</td></tr>
+        {/each}
+      </tbody>
+    </table>
+    <table>
+      <thead><tr><th scope="col">Then</th><th scope="col">How it behaves</th></tr></thead>
+      <tbody>
+        {#each ACTION_TYPES as type}
+          <tr><th scope="row">{ACTION_HELP[type].name}</th><td>{ACTION_HELP[type].detail}</td></tr>
+        {/each}
+      </tbody>
+    </table>
+    <p>
+      Points come in steps of {SCORE_STEPS.join(', ')}. There are {SOUND_NAMES.length} sounds.
+      {#each SOUND_NAMES as sound}{sound[0].toUpperCase() + sound.slice(1)} is {SOUND_HELP[sound]}.{' '}{/each}
+    </p>
+    <p>
+      <strong>Lives at the start</strong> can be anything up to {MAX_LIVES}. They show as small bars beside
+      the score. Choose "No lives" for a game that does not use them. A game with lives needs two rules to be
+      complete: one that takes a life away, and one for when there are none left.
+    </p>
+
+    <h3>AI helper</h3>
+    <p>
+      Describe a game and an AI model fills in the sprites, screen and rules. You supply the model, either
+      with your own key or by running one on your computer. The model never writes code. Cartwright checks
+      what comes back, repairs what it can, and lists what it changed. Treat the result as a first draft.
+    </p>
+
+    <h3>Learn</h3>
+    <p>
+      Open a cartridge file, or your own game, to see how it works. Cartwright plays it for a few seconds,
+      shows the sprites and background it drew, and turns the program back into labelled assembly language.
+      You can copy a sprite or a background into your own game. Rules do not come across, only pictures.
+    </p>
+
+    <h3>Beside the game screen</h3>
+    <ul>
+      <li><strong>Update the game as I edit</strong> rebuilds the game about half a second after each change, once you have pressed Play. Untick it if the restarts get in your way.</li>
+      <li><strong>Cartridge space</strong> shows how much of the cartridge's 4,096 bytes the game fills. Part of it is the routine that draws the picture, so the bar never starts at zero.</li>
+      <li><strong>Memory for the game</strong> shows how many of the {VARIABLES_TOTAL} spare bytes of memory your game needs. The table below says what costs what.</li>
+      <li><strong>See the code Cartwright wrote</strong> shows the batari Basic program. The comments in it use the words from your rule cards. Editing it there does nothing, because Cartwright writes it again each time.</li>
+      <li>Yellow notes under the screen are warnings, such as a rule that can never run. The game still builds.</li>
+    </ul>
+    <table>
+      <thead><tr><th scope="col">Feature</th><th scope="col">Bytes of memory</th></tr></thead>
+      <tbody>
+        {#each MEMORY_COSTS as cost}
+          <tr><th scope="row">{cost.what}</th><td>{cost.bytes}</td></tr>
+        {/each}
+      </tbody>
+    </table>
+  {:else if current === 'music'}
+    <p>
+      The Music tab is a grid for drawing tunes. Time runs from left to right, and higher notes are
+      higher up. The console has two sound channels, so there are two grids, and each plays one note at
+      a time.
+    </p>
+
+    <h3>Making a tune</h3>
+    <ol>
+      <li>Click a square to put a note there. Click it again to take it away.</li>
+      <li>Press <strong>Play the tune</strong>. While it plays, each change starts it again, unless you have unticked "Update the game as I edit".</li>
+      <li>Leave squares empty for silence. A note lasts one square, so fill several in a row for a long note and untick "Notes die away".</li>
+      <li>Use the second grid for a bass line or a drum beat.</li>
+    </ol>
+
+    <h3>Why some notes are missing</h3>
+    <p>
+      The sound chip makes a note by dividing one fixed speed by a whole number from 1 to 32. Most
+      notes of a piano fall between two of those numbers, so the console cannot play them. The grid shows
+      the notes it can play to within {IN_TUNE_CENTS} hundredths of a semitone. A small number beside a
+      note says how far off it is.
+    </p>
+    <p>
+      The clear sound has no F in its upper range and no G in its lower one. The buzzy sound has the F.
+      This is why Atari 2600 music often changes sound in the middle of a tune, and why it always seems
+      slightly out of tune. "Show out-of-tune notes too" lets you use the rest anyway.
+    </p>
+
+    <h3>The four sounds</h3>
+    <table>
+      <tbody>
+        {#each VOICES as voice}
+          <tr><th scope="row">{voice.label}</th><td>{voice.about}</td></tr>
+        {/each}
+      </tbody>
+    </table>
+
+    <h3>Putting it in a game</h3>
+    <p>
+      Tick <strong>Play this tune in my game</strong>. The tune's first channel gets a sound channel to
+      itself. Its second channel shares the other one with your sound effects, and the effects win, so a
+      beep or a boom briefly covers that part of the tune. The tune costs {MEMORY_BYTES.tune +
+        2 * MEMORY_BYTES.eachTuneChannel} bytes of the game's memory.
+    </p>
+    <p>
+      <strong>See it as batari Basic</strong> and <strong>See it as assembly</strong> put the tune and the
+      program that plays it on the Code tab. Read it there to see how a tune is stored, or copy it into a
+      program of your own.
+    </p>
+
+    <h3>What you hear</h3>
+    <p>
+      The tune plays on the emulated console, through the same sound chip as a game, so what you hear is
+      what a real Atari 2600 would play. A PAL console, the kind sold in Europe and Australia, plays
+      everything very slightly lower and slower.
+    </p>
+  {:else if current === 'code'}
+    <p>
+      The Code tab is for writing the program yourself. Nothing on the other tabs needs it, and nothing on
+      it needs the other tabs. Use whichever suits what you are making, or both.
+    </p>
+
+    <h3>Two languages</h3>
+    <p>
+      <strong>batari Basic</strong> is the easier one. You say where the sprites are and what the rules
+      are, and it takes care of drawing the picture. It is the language Cartwright itself writes. Its file
+      names end in .bas.
+    </p>
+    <p>
+      <strong>Assembly language</strong> is what the original games were written in. You give the
+      processor one instruction at a time and draw every line of the picture yourself. It is slower to
+      write and nothing is hidden. Its file names end in .asm.
+    </p>
+
+    <h3>Where to start</h3>
+    <ol>
+      <li>Press <strong>New</strong> and pick an example. There are {EXAMPLES.length}, and each says in its first lines what to try changing.</li>
+      <li>Press <strong>Play</strong>. The program runs in the same game screen as everything else.</li>
+      <li>Change one number and watch what happens. Then change it back.</li>
+      <li>Rest the pointer on any word that is coloured. A note says what it means.</li>
+    </ol>
+    <p>
+      "Copy the code of my game here", also under New, gives you the batari Basic for the game you made on
+      the Sprites, Screen and Rules tabs. It is a copy. After that the two go their own ways.
+    </p>
+
+    <h3>When something is wrong</h3>
+    <p>
+      Cartwright builds the program a moment after you stop typing. A mistake gets a red mark beside its
+      line and a sentence underneath saying what is wrong. Click the line number to go there.
+    </p>
+    <p>
+      The two rules of batari Basic that catch everyone: a command must start with a space, and a label
+      must not. Sprite pictures are listed bottom row first.
+    </p>
+
+    <h3>Lines per frame</h3>
+    <p>
+      After each build Cartwright runs the program for about a second without showing it and counts the
+      TV lines in each frame. A TV needs exactly 262. More or fewer and the picture rolls. In batari Basic
+      too many lines means the program does too much between one drawscreen and the next. In assembly it
+      usually means the line counts do not add up.
+    </p>
+
+    <h3>Keeping your programs</h3>
+    <p>
+      Programs stay in this browser, like your game. <strong>Save to a file</strong> writes the open
+      program to your computer, and <strong>Open a file</strong> reads one back. <strong>Download ROM</strong>
+      saves whatever is playing in the game screen as a cartridge.
+    </p>
+
+    <h3>What this compiler does not know</h3>
+    <p>
+      The batari Basic inside Cartwright is an older build than the manual on Random Terrain describes. It
+      builds about two thirds of the manual's example programs. It has no DPC+ cartridge support, and some
+      newer commands stop it. Cartwright turns the manual's <code>;</code> comments into
+      <code>rem</code> for you, because this build does not know them.
+    </p>
+
+    <h3>AI is a choice</h3>
+    <p>
+      At the bottom of the Code tab you can ask an AI model to explain a program or help fix one. It is off
+      until you set a model up on the AI helper tab, and nothing else here depends on it. It can be wrong.
+      The build result is what the compiler really said.
+    </p>
+  {:else if current === 'machine'}
+    <p>
+      Most of what feels odd in Cartwright comes straight from the console. Atari designed it in the
+      mid-1970s to play two kinds of game, bat-and-ball and tanks, as cheaply as possible. Everything since
+      has been a workaround.
+    </p>
+
+    <h3>There is no memory for the picture</h3>
+    <p>
+      A modern computer keeps the whole screen in memory and changes it at leisure. Memory cost too much in
+      1977, so the 2600 has none for the picture. The program has to tell the video chip what to show on
+      each line of the TV while the TV is drawing that line, 262 lines a frame, 60 frames a second. Miss the
+      timing and the picture tears or rolls.
+    </p>
+    <p>
+      That line-by-line code is called the kernel, and writing one is the hard part of 2600 programming.
+      Cartwright uses the kernel that comes with batari Basic. It is why every Cartwright game has the same
+      layout: a screen of blocks, two sprites, and a score at the bottom.
+    </p>
+
+    <h3>Why only two sprites, and why so narrow</h3>
+    <p>
+      The video chip can hold two sprite shapes at a time, and each shape is one byte, which is 8 pixels.
+      Games that seem to show more are reusing a sprite further down the screen, or switching sprites on
+      and off so fast that the eye blends them. Cartwright does neither yet.
+    </p>
+    <p>
+      The chip also has two thin lines called missiles and a square called the ball. Cartwright leaves them
+      unused for now.
+    </p>
+
+    <h3>Why the background is made of big blocks</h3>
+    <p>
+      The background hardware is cruder than the sprites. The chip can show 40 blocks across the screen,
+      each 4 pixels wide, and batari Basic's kernel uses the middle {PLAYFIELD_WIDTH}. All of them are one
+      colour, because the chip has one colour setting for the background blocks.
+    </p>
+
+    <h3>Why so few colours on screen</h3>
+    <p>
+      The console can make 128 colours, 16 hues at 8 levels of brightness. That is generous. The limit is
+      how many it can use at once. Cartwright sets five: the background, the walls, each sprite, and the
+      score.
+    </p>
+
+    <h3>Why memory runs out</h3>
+    <p>
+      The whole console has 128 bytes of memory, and one byte holds one number up to 255. batari Basic's
+      kernel needs most of them. It leaves {VARIABLES_TOTAL} for your game, and the "Memory for the game"
+      bar counts those.
+    </p>
+    <p>
+      The cartridge is separate. It holds the program, 4,096 bytes of it, and the console can read it but
+      never change it.
+    </p>
+
+    <h3>Why the sounds are simple</h3>
+    <p>
+      There are two sound channels. Each has a tone type, a volume, and one of 32 pitches. Thirty-two is too
+      few to land on every musical note, which is why music on the 2600 always sounds a little off.
+      Cartwright uses one channel for its sound effects.
+    </p>
+
+    <h3>Why rules have to be quick</h3>
+    <p>
+      Your rules run in the short gap after the TV finishes one picture and before it starts the next. If
+      they took too long, the next picture would start late and the screen would roll. Cartwright's rules
+      are short enough to fit, and its tests check that every frame is exactly 262 lines.
+    </p>
+  {:else if current === 'words'}
+    <label class="filter">
+      <span>Find a word</span>
+      <input type="search" bind:value={filter} placeholder="kernel, ROM, playfield…" />
+    </label>
+    <dl>
+      {#each shownWords as word (word.term)}
+        <dt>{word.term}</dt>
+        <dd>{word.meaning}</dd>
+      {:else}
+        <dd class="muted">No word here matches "{filter}".</dd>
+      {/each}
+    </dl>
+  {:else if current === 'problems'}
+    <dl class="faq">
+      <dt>The arrow keys scroll the page, or do nothing</dt>
+      <dd>Click the game screen first. It shows an orange outline while it is listening to the keyboard.</dd>
+
+      <dt>Nothing happens when the sprites touch</dt>
+      <dd>
+        Touching does nothing by itself. Add a rule that starts with "When the player touches". Check that
+        the second sprite has "In the game" ticked on the Sprites tab.
+      </dd>
+
+      <dt>There is no score on the screen</dt>
+      <dd>The score appears once a rule has an "add to the score" step.</dd>
+
+      <dt>The game ended and will not start again</dt>
+      <dd>Wait a moment, then press Space. You can also press Restart at the top of the page.</dd>
+
+      <dt>A sprite will not move, or gets stuck</dt>
+      <dd>
+        It probably starts inside a wall. Go to the Screen tab, choose its Place tool, and click an empty
+        block.
+      </dd>
+
+      <dt>The ghost gets stuck behind a wall</dt>
+      <dd>
+        That is how "Chases the player" works. It heads straight for the player and stops when a wall is in
+        the way. Use fewer walls, or accept it as the player's way to escape.
+      </dd>
+
+      <dt>My change did not show up in the game</dt>
+      <dd>
+        The game follows your edits only after the first press of Play, and only while "Update the game as
+        I edit" is ticked. Press Restart to be sure.
+      </dd>
+
+      <dt>"This game needs more than {VARIABLES_TOTAL} variables"</dt>
+      <dd>
+        Your rules need more memory than the console has spare. Remove a timer rule. If that is not enough,
+        untick "Walls are solid", which frees {MEMORY_BYTES.solidWalls} bytes.
+      </dd>
+
+      <dt>A yellow note appeared under the game</dt>
+      <dd>
+        Cartwright spotted a rule that cannot work, for example one that waits for lives to run out in a game
+        with no lives. The note says which. The game still runs without that rule.
+      </dd>
+
+      <dt>My game has gone</dt>
+      <dd>
+        Projects live in this browser unless you saved one to a file with Save project. A different
+        browser, a private window, or clearing site data gives you the starter game again. If you only
+        downloaded the ROM, the Learn tab can open it and copy the sprites and background back. The rules
+        have to be set again by hand.
+      </dd>
+
+      <dt>The AI helper gives an error</dt>
+      <dd>
+        Open "AI model settings" on that tab. A hosted service needs your own key. A model on your own
+        computer needs its program running, and may need to be told to accept requests from this site.
+      </dd>
+
+      <dt>My game looks different in Stella</dt>
+      <dd>
+        Believe Stella. Then please
+        <a href="https://github.com/michael-borck/cartwright/issues" target="_blank" rel="noreferrer">report it</a>,
+        because Cartwright's emulator should match.
+      </dd>
+    </dl>
+  {:else}
+    <p>
+      Cartwright hides the code. These are the places to go when you want to see it, written by the people
+      who worked the machine out. Each link opens in a new tab.
+    </p>
+    {#each READING as group}
+      <h3>{group.heading}</h3>
+      <ul class="links">
+        {#each group.items as item}
+          <li>
+            <a href={item.url} target="_blank" rel="noreferrer">{item.title}</a>
+            <span class="muted">by {item.by}</span>
+            <p>{item.why}</p>
+          </li>
+        {/each}
+      </ul>
+    {/each}
+    <p class="muted">
+      Everyone whose work Cartwright builds on is listed in the
+      <a href="https://github.com/michael-borck/cartwright/blob/main/ACKNOWLEDGEMENTS.md" target="_blank" rel="noreferrer">credits and history</a>.
+    </p>
+  {/if}
+</div>
+
+<style>
+  .sections {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 10px 0 14px;
+  }
+  .sections .on {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-text);
+  }
+  .manual {
+    font-size: 14px;
+    line-height: 1.5;
+    max-width: 72ch;
+  }
+  .manual :global(p) {
+    margin: 0 0 10px;
+  }
+  h3 {
+    font-size: 15px;
+    margin: 18px 0 6px;
+  }
+  h3:first-child {
+    margin-top: 0;
+  }
+  ol,
+  ul {
+    margin: 0 0 10px;
+    padding-left: 22px;
+  }
+  li {
+    margin-bottom: 4px;
+  }
+  .muted {
+    color: var(--text-muted);
+    font-size: 13px;
+  }
+  .callout {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin: 12px 0 4px;
+  }
+  .callout p {
+    margin: 2px 0 0;
+    color: var(--text-muted);
+    font-size: 13px;
+  }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 4px 0 12px;
+    font-size: 13px;
+  }
+  th,
+  td {
+    text-align: left;
+    vertical-align: top;
+    padding: 6px 10px 6px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  thead th {
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+  tbody th {
+    font-weight: 600;
+    width: 38%;
+  }
+  .filter {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .filter input {
+    padding: 6px 10px;
+    width: min(100%, 260px);
+  }
+  dl {
+    margin: 0;
+  }
+  dt {
+    font-weight: 600;
+    margin-top: 12px;
+  }
+  dt:first-child {
+    margin-top: 0;
+  }
+  dd {
+    margin: 2px 0 0;
+  }
+  .links {
+    list-style: none;
+    padding: 0;
+  }
+  .links li {
+    margin-bottom: 10px;
+  }
+  .links p {
+    margin: 2px 0 0;
+  }
+  a {
+    color: var(--accent);
+  }
+</style>

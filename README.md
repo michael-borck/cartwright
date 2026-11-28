@@ -1,6 +1,8 @@
 # Cartwright
 
-Make Atari 2600 games in your browser, without writing code.
+A workshop for making Atari 2600 games, in your browser or as a desktop app.
+Draw and set rules without writing any code, write the code yourself, or mix
+the two. AI help is there if you want it and out of the way if you do not.
 
 **[Try it in your browser](https://michael-borck.github.io/cartwright/app/)**, or see the
 [project page](https://michael-borck.github.io/cartwright/).
@@ -13,10 +15,15 @@ real 4K cartridge file, the kind that emulators such as
 [Stella](https://stella-emu.github.io/) and flash cartridges for the original
 console load.
 
+Or open the **Code** tab and write batari Basic or assembly language in an
+editor that explains the words under your pointer, marks mistakes as you type,
+and tells you whether your picture would hold steady on a real TV.
+
 > **Status: early prototype.** Today you can draw two sprites, paint the
-> background, place everything on the screen, and build a small game from
-> "when ... then ..." rule cards with score, lives and sound. An optional AI
-> helper turns a description into a starting game.
+> background, and build a small game from "when ... then ..." rule cards with
+> score, lives and sound. You can write batari Basic and 4K assembly programs
+> and run them. There is no step-by-step debugger yet, and the desktop app is
+> built and tested on a Mac only.
 
 ## Run it on your own computer
 
@@ -35,8 +42,10 @@ Then open the address it prints (usually http://localhost:5173). Press
 | `npm run dev` | Start the editor with live reload |
 | `npm run build` | Build a static site into `dist/` (works from any web server, or inside Tauri/Electron) |
 | `npm test` | Build real games, play them in a headless emulator and check the pixels |
-| `npm run check` | Type-check |
+| `npm run typecheck` | Type-check (`npm run check` does the same) |
 | `npm run build:site` | Build the app and assemble the public site (landing page plus app) into `_site/` |
+| `npm run desktop` | Open the desktop app with live reload (needs [Rust](https://rustup.rs/)) |
+| `npm run desktop:build` | Make the desktop app and its installer for the computer you are on |
 
 The public site is published by GitHub Actions on every push to `main`
 (`.github/workflows/pages.yml`): the landing page comes from `site/`, and the
@@ -49,8 +58,10 @@ what you draw ──► batari Basic code ──► batari Basic compiler ──
  (project data)    (src/lib/codegen.ts)   (batari-basic, in a worker)          (6502.ts, in a worker)
 ```
 
-- **You never write code.** Cartwright writes [batari Basic](https://en.wikipedia.org/wiki/Batari_Basic)
-  for you. Open **See the code Cartwright wrote** to read it.
+- **You do not have to write code.** On the Sprites, Screen and Rules tabs
+  Cartwright writes [batari Basic](https://en.wikipedia.org/wiki/Batari_Basic)
+  for you. Open **See the code Cartwright wrote** to read it, or copy it to
+  the Code tab and carry on by hand.
 - **The hard timing is already solved.** On the 2600 the program has to draw
   the picture line by line in step with the TV beam. Cartwright uses batari
   Basic's standard, proven display routine (its "kernel"), so your game logic
@@ -61,6 +72,94 @@ what you draw ──► batari Basic code ──► batari Basic compiler ──
   without a window and reads the screen. The tests use it to check that sprites
   are the right way up, walls really stop them, rules fire when they should,
   and every frame takes exactly 262 scanlines (so the picture never rolls).
+
+## The Music tab
+
+Draw a tune on a grid and hear it on the emulated console's own sound chip.
+
+- **Only notes that exist.** The 2600 can reach 32 pitches per kind of tone,
+  and most piano notes fall between them. Each row of the grid is a note the
+  console can play to within 20 hundredths of a semitone, and says how far off
+  it is. You can switch the out-of-tune ones on if you want them.
+- **Two channels**, as on the console, with four sounds: clear, buzzy, bass
+  and drums.
+- **In your game.** Tick "Play this tune in my game" and it plays behind the
+  game. Sound effects share one channel with it and take priority.
+- **As code.** One click puts the tune and the program that plays it on the
+  Code tab, in batari Basic or assembly, to read or reuse.
+- **As a cartridge.** Download ROM saves a 4K cartridge that plays the tune.
+
+The note table is worked out in `src/lib/music.ts` and checked against Eckhard
+Stolberg's published frequencies. Tests run each generated player and read
+what it sends to the sound chip.
+
+## The Code tab
+
+Write the program yourself, in either of two languages:
+
+- **batari Basic** (`.bas`), the easier one, and the language Cartwright
+  writes.
+- **Assembly language** (`.asm`) for the DASM assembler, which is how the
+  original games were written.
+
+What the editor does for you:
+
+- **Explains words.** Rest the pointer on a register, a processor instruction
+  or a batari Basic command and a note says what it does, in plain words.
+- **Finds mistakes as you type.** A mistake gets a mark on its line and a
+  sentence saying what is wrong. `src/lib/toolchain.ts` maps the assembler's
+  complaints back to the line of batari Basic that caused them.
+- **Counts the lines in each frame.** After every build the program runs for
+  about a second without a window. A TV needs exactly 262 lines per frame;
+  the editor says so when yours has more or fewer.
+- **Starts you off.** Six short example programs, written for Cartwright, each
+  with a list of things to try changing. A test builds every one.
+- **Saves and opens files**, so your programs are ordinary `.bas` and `.asm`
+  files you can use anywhere.
+- **Offers AI, never requires it.** An optional button asks the model you set
+  up on the AI helper tab to explain a program or help fix one.
+
+Limits worth knowing: the batari Basic compiler inside is an older build than
+the Random Terrain manual describes (it builds about two thirds of the
+manual's examples), there is no debugger, and a program is one file.
+
+## The desktop app
+
+The same app in its own window, built with [Tauri](https://tauri.app/). It
+adds system Save and Open windows; everything else is identical to the web
+version, and it needs no internet connection once installed.
+
+```sh
+npm run desktop:build
+```
+
+makes the app for the computer you are on.
+
+Releases go through the shared pipeline in
+[app-hq](https://github.com/michael-borck/app-hq)
+(`.github/workflows/release.yml` is a thin caller). Pushing a tag such as
+`v0.2.0` tests the app, builds it for macOS, Windows and Linux, signs and
+notarizes the macOS builds, and publishes a GitHub release. Running the
+workflow by hand only checks that signing works. Windows and Linux builds are
+not signed.
+
+## Project files
+
+**Save project** writes the Sprites, Screen and Rules game to a
+`.cartwright.json` file, and **Open project** reads one back. Without them a
+project lives only in the browser it was made in.
+
+## Help inside the app
+
+The **Help** tab is the manual. It has a seven-step walkthrough that turns the
+starter game into your own, a plain-words account of every tab and rule, the
+reasons behind the console's limits, a glossary, a list of common problems,
+and links to the guides the 2600 community wrote. A link can open it directly:
+[`/app/#help`](https://michael-borck.github.io/cartwright/app/#help).
+
+The words are in `src/lib/help.ts`. The numbers in them come from the code, and
+`src/lib/help.test.ts` checks the memory table against the code generator, so
+the help cannot quietly go out of date.
 
 ## The AI helper
 
@@ -104,14 +203,20 @@ permission.
 Done so far: sprite and screen editors, solid walls, a second sprite that can
 chase or patrol, rule cards (touch, fire button, timers, lives running out),
 score, lives, sound effects, meters for cartridge space and game memory, the
-AI helper, and the Learn tab.
+AI helper, the Learn tab, and the Help tab with its walkthrough.
+
+Also done: the Music tab, the Code tab, project files, and a desktop app
+(built on a Mac so far).
 
 Next, in order:
 
-1. Desktop app (Tauri), saving projects as files, and an MCP server so your own
-   AI assistant can drive Cartwright.
-2. More game: shooting, more rule types, several screens, a title screen, music.
-3. Let the AI helper test its own games in the emulator before showing them.
+1. Rebuild current batari Basic for the browser, so the Code tab accepts
+   everything the manual describes.
+2. A debugger for the Code tab: pause, step, and watch memory and variables.
+3. An MCP server, so your own AI assistant can drive Cartwright.
+4. More game on the visual side: shooting, more rule types, several screens,
+   a title screen.
+5. A signed installer for Windows.
 
 Ideas parked for later, with the reasoning behind them, are in
 [docs/IDEAS.md](docs/IDEAS.md). The original idea, an assembly code generator

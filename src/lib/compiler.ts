@@ -2,7 +2,7 @@
 //
 // Some bad programs make the compiler shut itself down instead of reporting an
 // error, so a request that errors or takes too long replaces the worker.
-import type { CompileResult } from './compile-core';
+import type { CompileResult, Language } from './compile-core';
 import CompilerWorker from './compiler.worker.ts?worker';
 
 const TIMEOUT_MS = 20_000;
@@ -12,7 +12,7 @@ let nextId = 1;
 const pending = new Map<number, (r: CompileResult) => void>();
 
 function failAll(message: string) {
-  for (const resolve of pending.values()) resolve({ ok: false, message, errors: [] });
+  for (const resolve of pending.values()) resolve({ ok: false, message, errors: [], problems: [] });
   pending.clear();
 }
 
@@ -38,19 +38,24 @@ function restart() {
   worker = null;
 }
 
-export function compileInWorker(source: string): Promise<CompileResult> {
+/**
+ * Builds a cartridge from batari Basic or assembly language. With `measure`,
+ * it also runs the result for about a second and reports how long its TV
+ * frames are.
+ */
+export function compileInWorker(source: string, language: Language = 'bas', measure = false): Promise<CompileResult> {
   const id = nextId++;
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       if (!pending.has(id)) return;
       pending.delete(id);
       restart();
-      resolve({ ok: false, message: 'The compiler took too long and was restarted.', errors: [] });
+      resolve({ ok: false, message: 'The compiler took too long and was restarted.', errors: [], problems: [] });
     }, TIMEOUT_MS);
     pending.set(id, (result) => {
       clearTimeout(timer);
       resolve(result);
     });
-    getWorker().postMessage({ id, source });
+    getWorker().postMessage({ id, source, language, measure });
   });
 }
