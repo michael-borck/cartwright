@@ -16,7 +16,12 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.7.6", features = [] }
 
 [dependencies]
+# Tauri's own macros need this once the app has plugin settings.
+serde_json = "1"
 tauri = { version = "2.12.7", features = [] }
 # Save and Open windows, and writing the file the person chose.
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
+# Checking for a newer version, installing it, and restarting afterwards.
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"

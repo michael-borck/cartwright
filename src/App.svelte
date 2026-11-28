@@ -12,7 +12,7 @@
   import Tv from './components/Tv.svelte';
   import { generate, VARIABLES_TOTAL } from './lib/codegen';
   import type { CompileResult } from './lib/compile-core';
-  import { chooseFile, safeFileName, saveFile } from './lib/files';
+  import { chooseFile, inDesktopApp, safeFileName, saveFile } from './lib/files';
   import { GUIDE_STEPS, HELP_SECTIONS } from './lib/help';
   import { compileInWorker } from './lib/compiler';
   import { emptyRows, MAX_LIVES, PLAYFIELD_HEIGHT, PLAYFIELD_WIDTH } from './lib/project';
@@ -109,6 +109,9 @@
   // The Code tab is loaded when first opened, because the editor is large.
   let codeTab = $state<{ run: () => Promise<void> }>();
   let musicTab = $state<{ run: () => Promise<void> }>();
+  // Only the desktop app can update itself; the web page is always current.
+  const desktop = inDesktopApp();
+  let updater = $state<{ checkNow: () => Promise<void> }>();
   let autoUpdate = $state(true);
   let hasPlayed = $state(false);
 
@@ -286,6 +289,12 @@
   const ROM_SIZE = 4096;
   const enemyLabel = $derived(project.enemy.name.trim() || 'Second sprite');
 </script>
+
+{#if desktop}
+  {#await import('./components/UpdateBanner.svelte') then { default: UpdateBanner }}
+    <UpdateBanner bind:this={updater} />
+  {/await}
+{/if}
 
 <header class="topbar">
   <div class="brand">
@@ -549,6 +558,11 @@
 <footer class="credits">
   Cartwright is free software under the GPL-3.0, built on batari Basic, DASM and 6502.ts.
   <button type="button" class="more" onclick={() => showHelp('start')}>Help</button>
+  {#if desktop}
+    <button type="button" class="more" onclick={() => updater?.checkNow()}>Check for a newer version</button>
+  {:else}
+    <a href="https://michael-borck.github.io/cartwright/#get" target="_blank" rel="noreferrer">Get the desktop app</a>
+  {/if}
   <a href="https://github.com/michael-borck/cartwright" target="_blank" rel="noreferrer">Source code</a>
   <a href="https://github.com/michael-borck/cartwright/blob/main/ACKNOWLEDGEMENTS.md" target="_blank" rel="noreferrer">Credits and history</a>
   <a href="./third-party-licenses.txt" target="_blank" rel="noreferrer">Licences of the software inside</a>

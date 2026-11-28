@@ -7,7 +7,7 @@
 // file beside every file. Tauri reads every file in src-tauri/capabilities as
 // JSON and stops on those, so they are removed before each build.
 import { spawnSync } from 'node:child_process';
-import { readdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { homedir, platform } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -57,5 +57,20 @@ if (platform() === 'darwin' && root.startsWith('/Volumes/') && !env.CARGO_TARGET
   env.CARGO_TARGET_DIR = join(homedir(), 'Library', 'Caches', 'cartwright-tauri-target');
   console.log(`Building in ${env.CARGO_TARGET_DIR}`);
 }
-const result = spawnSync('npx', ['tauri', mode, ...process.argv.slice(3)], { cwd: root, env, stdio: 'inherit', shell: platform() === 'win32' });
+// A release build signs its update files with Cartwright's own key. Use the
+// key if this computer has it; otherwise build without update files, which is
+// fine for trying the app out.
+const extra = [];
+if (mode === 'build' && !env.TAURI_SIGNING_PRIVATE_KEY) {
+  const key = join(homedir(), '.certs', 'cartwright-updater.key');
+  const password = join(homedir(), '.certs', 'cartwright-updater.password');
+  if (existsSync(key) && existsSync(password)) {
+    env.TAURI_SIGNING_PRIVATE_KEY = readFileSync(key, 'utf8').trim();
+    env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD = readFileSync(password, 'utf8').trim();
+  } else {
+    console.log('No update-signing key on this computer: building without update files.');
+    extra.push('--config', JSON.stringify({ bundle: { createUpdaterArtifacts: false } }));
+  }
+}
+const result = spawnSync('npx', ['tauri', mode, ...extra, ...process.argv.slice(3)], { cwd: root, env, stdio: 'inherit', shell: platform() === 'win32' });
 process.exit(result.status ?? 1);

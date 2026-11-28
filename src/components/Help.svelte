@@ -124,6 +124,18 @@
       <strong>Start over</strong> replaces your project with the starter game. It asks first, and it cannot be
       undone.
     </p>
+
+    <h3>The browser and the desktop app</h3>
+    <p>
+      Cartwright runs in a browser with nothing installed, and there is a desktop app for macOS, Windows and
+      Linux. They are the same app. The desktop one works with no internet connection and saves files with
+      your system's Save window. Each keeps its own games, so use Save project to move one across.
+    </p>
+    <p>
+      The desktop app looks for a newer version when it starts and tells you in a bar at the top. It
+      installs only when you press the button, and your games and programs are kept. The browser version
+      is always the newest.
+    </p>
   {:else if current === 'tabs'}
     <h3>Sprites</h3>
     <p>
