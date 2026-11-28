@@ -78,12 +78,33 @@ and repairs it (sprites stuck in walls, rules that do not exist), and tells
 you what it changed. Your idea goes only to the service you choose, and keys
 stay in your browser.
 
+## The Learn tab
+
+Open any Atari 2600 cartridge file (or your own game) to see how it works:
+
+- **Play it** in the built-in emulator.
+- **In plain words:** what the program uses, worked out from which parts of the
+  console it touches. No AI needed.
+- **What it draws:** Cartwright plays the game for about ten seconds, notes
+  what it sends to the screen, and shows the sprites and background it found.
+  You can copy them into your own game. It finds only what appeared while it
+  watched, and it brings pictures, not behaviour.
+- **The program:** the cartridge turned back into assembly language, with the
+  console's registers named and described. It is a best effort, not the
+  original source: code it could not follow is shown as data.
+- **Ask an AI model** (optional) for a longer explanation.
+
+Cartwright ships no games and does not check who owns a file you open. Looking
+inside a game to learn is generally fine; Atari 2600 games are still under
+copyright, so sharing a game that uses someone else's pictures needs their
+permission.
+
 ## Roadmap
 
 Done so far: sprite and screen editors, solid walls, a second sprite that can
 chase or patrol, rule cards (touch, fire button, timers, lives running out),
-score, lives, sound effects, meters for cartridge space and game memory, and
-the AI helper.
+score, lives, sound effects, meters for cartridge space and game memory, the
+AI helper, and the Learn tab.
 
 Next, in order:
 

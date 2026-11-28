@@ -1,7 +1,7 @@
-// Asks Claude for a game design, through the official Anthropic SDK.
+// Talks to Claude through the official Anthropic SDK.
 //
-// The request goes straight from the browser to Anthropic with the person's
-// own API key, which is why the SDK's browser check is switched off.
+// Requests go straight from the browser to Anthropic with the person's own
+// API key, which is why the SDK's browser check is switched off.
 import Anthropic from '@anthropic-ai/sdk';
 import { DESIGN_SCHEMA } from '../design';
 import { AiError, type AskOptions } from './types';
@@ -11,13 +11,16 @@ import { systemPrompt, userMessage, type DesignRequest } from './prompt';
 // another model server-side instead of returning the refusal.
 const SERVER_SIDE_FALLBACK = ['claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5', 'claude-fable-5-2', 'claude-fable-5-1'];
 
-export async function askAnthropic(
+/** One question, one answer. With a schema, the answer is JSON that matches it. */
+async function ask(
   apiKey: string,
   model: string,
-  request: DesignRequest,
-  options: AskOptions = {},
-): Promise<unknown> {
-  if (!apiKey.trim()) throw new AiError('Add your Anthropic API key in the settings first.');
+  system: string,
+  user: string,
+  schema: Record<string, unknown> | null,
+  options: AskOptions,
+): Promise<string> {
+  if (!apiKey.trim()) throw new AiError('Add your Anthropic API key in the AI helper settings first.');
   const client = new Anthropic({
     apiKey: apiKey.trim(),
     dangerouslyAllowBrowser: true,
@@ -31,11 +34,11 @@ export async function askAnthropic(
       {
         model,
         max_tokens: 16000,
-        system: systemPrompt(),
-        messages: [{ role: 'user', content: userMessage(request) }],
+        system,
+        messages: [{ role: 'user', content: user }],
         output_config: {
           effort: 'medium',
-          format: { type: 'json_schema', schema: DESIGN_SCHEMA as unknown as Record<string, unknown> },
+          ...(schema ? { format: { type: 'json_schema' as const, schema } } : {}),
         },
         ...(fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
       },
@@ -65,16 +68,27 @@ export async function askAnthropic(
   }
 
   if (response.stop_reason === 'refusal') {
-    throw new AiError('The model declined this request. Try describing the game differently.');
+    throw new AiError('The model declined this request.');
   }
   if (response.stop_reason === 'max_tokens') {
-    throw new AiError('The answer was cut off before it finished. Try a simpler idea.');
+    throw new AiError('The answer was cut off before it finished.');
   }
   const text = response.content.find((block) => block.type === 'text');
-  if (!text || text.type !== 'text') throw new AiError('The model sent back an empty answer. Try again.');
+  if (!text || text.type !== 'text' || !text.text.trim()) throw new AiError('The model sent back an empty answer. Try again.');
+  return text.text;
+}
+
+/** A game design, as JSON matching the design schema. */
+export async function askAnthropic(apiKey: string, model: string, request: DesignRequest, options: AskOptions = {}): Promise<unknown> {
+  const text = await ask(apiKey, model, systemPrompt(), userMessage(request), DESIGN_SCHEMA as unknown as Record<string, unknown>, options);
   try {
-    return JSON.parse(text.text);
+    return JSON.parse(text);
   } catch {
     throw new AiError('The model sent back something that was not a game description. Try again.');
   }
+}
+
+/** A plain-text answer. */
+export function askAnthropicText(apiKey: string, model: string, system: string, user: string, options: AskOptions = {}): Promise<string> {
+  return ask(apiKey, model, system, user, null, options);
 }

@@ -52,15 +52,18 @@ function parseJson(text: string): unknown {
   return JSON.parse(text.slice(start, end + 1));
 }
 
-export async function askOpenAiCompatible(
+/** One question, one answer, trying each response format in turn until the server accepts one. */
+async function chat(
   baseUrl: string,
   apiKey: string,
   model: string,
-  request: DesignRequest,
-  options: AskOptions = {},
-): Promise<unknown> {
-  if (!baseUrl.trim()) throw new AiError('Add the server address in the settings first.');
-  if (!model.trim()) throw new AiError('Choose a model in the settings first.');
+  system: string,
+  user: string,
+  formats: unknown[],
+  options: AskOptions,
+): Promise<{ content: string; cutOff: boolean }> {
+  if (!baseUrl.trim()) throw new AiError('Add the server address in the AI helper settings first.');
+  if (!model.trim()) throw new AiError('Choose a model in the AI helper settings first.');
   const doFetch = options.fetch ?? fetch;
 
   const send = (responseFormat: unknown) =>
@@ -71,22 +74,12 @@ export async function askOpenAiCompatible(
       body: JSON.stringify({
         model: model.trim(),
         messages: [
-          { role: 'system', content: systemPrompt() },
-          { role: 'user', content: userMessage(request) },
+          { role: 'system', content: system },
+          { role: 'user', content: user },
         ],
         ...(responseFormat ? { response_format: responseFormat } : {}),
       }),
     });
-
-  // Servers differ in what they support, so ask in the strictest way first:
-  // output that must match the schema, then "any JSON object", then plain
-  // text (the prompt itself asks for JSON). Whatever comes back is checked
-  // by designToProject either way.
-  const formats = [
-    { type: 'json_schema', json_schema: { name: 'game_design', strict: true, schema: DESIGN_SCHEMA } },
-    { type: 'json_object' },
-    null,
-  ];
   const unsupported = (status: number) => status === 400 || status === 422 || status === 501;
 
   let response: Response | undefined;
@@ -118,17 +111,50 @@ export async function askOpenAiCompatible(
   };
   const choice = body.choices?.[0];
   if (typeof choice?.message?.refusal === 'string' && choice.message.refusal) {
-    throw new AiError('The model declined this request. Try describing the game differently.');
+    throw new AiError('The model declined this request.');
   }
   const content = choice?.message?.content;
   if (typeof content !== 'string' || !content.trim()) throw new AiError('The model sent back an empty answer. Try again.');
+  return { content, cutOff: choice?.finish_reason === 'length' };
+}
+
+/** A game design, as JSON. */
+export async function askOpenAiCompatible(
+  baseUrl: string,
+  apiKey: string,
+  model: string,
+  request: DesignRequest,
+  options: AskOptions = {},
+): Promise<unknown> {
+  // Servers differ in what they support, so ask in the strictest way first:
+  // output that must match the schema, then "any JSON object", then plain
+  // text (the prompt itself asks for JSON). Whatever comes back is checked
+  // by designToProject either way.
+  const formats = [
+    { type: 'json_schema', json_schema: { name: 'game_design', strict: true, schema: DESIGN_SCHEMA } },
+    { type: 'json_object' },
+    null,
+  ];
+  const answer = await chat(baseUrl, apiKey, model, systemPrompt(), userMessage(request), formats, options);
   try {
-    return parseJson(content);
+    return parseJson(answer.content);
   } catch {
     throw new AiError(
-      choice?.finish_reason === 'length'
+      answer.cutOff
         ? 'The answer was cut off before it finished. Try a simpler idea, or a model that allows longer answers.'
         : 'The model sent back something that was not a game description. Try again, or try a more capable model.',
     );
   }
+}
+
+/** A plain-text answer. */
+export async function askOpenAiText(
+  baseUrl: string,
+  apiKey: string,
+  model: string,
+  system: string,
+  user: string,
+  options: AskOptions = {},
+): Promise<string> {
+  return (await chat(baseUrl, apiKey, model, system, user, [null], options)).content;
 }

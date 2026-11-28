@@ -1,9 +1,7 @@
 // Runs a ROM in the 6502.ts emulator without a window and returns screen
 // frames, so tests (and later an AI assistant) can check what a game draws.
-import Board from '6502.ts/lib/machine/stella/Board';
-import Config from '6502.ts/lib/machine/stella/Config';
-import CartridgeFactory from '6502.ts/lib/machine/stella/cartridge/CartridgeFactory';
 import type RGBASurfaceInterface from '6502.ts/lib/video/surface/RGBASurfaceInterface';
+import { createConsole } from './learn/machine';
 
 export interface Frame {
   width: number;
@@ -33,9 +31,7 @@ export interface HeadlessGame {
 }
 
 export async function startHeadless(rom: Uint8Array): Promise<HeadlessGame> {
-  const cartridge = await new CartridgeFactory().createCartridge(rom);
-  // TvMode is a TypeScript const enum (erased at runtime); 0 is NTSC.
-  const board = new Board(Config.create({ tvMode: 0 as Config.TvMode }), cartridge);
+  const board = await createConsole(rom);
   const video = board.getVideoOutput();
   const width = video.getWidth();
   const height = video.getHeight();

@@ -30,6 +30,10 @@ Cartwright uses no code from these, but it would not exist without them.
   emulator and debugger. Begun by Bradford W. Mott in 1996 and carried on by
   Stephen Anthony and the Stella team. If Cartwright's emulator and Stella ever
   disagree, Stella is right. Download your ROM and try it there.
+- **Distella**, by Dan Boris and Bob Colbert, the disassembler that has
+  turned 2600 cartridges back into readable assembly since the 1990s.
+  Cartwright's Learn tab follows the same idea: start where the console
+  starts, and follow the program.
 - **[Gopher2600](https://github.com/JetSetIlly/Gopher2600)** by Stephen
   Illingworth, an emulator and debugger with a scriptable, windowless mode
   that shaped how Cartwright tests games.

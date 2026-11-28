@@ -5,6 +5,7 @@ import { compile } from '../compile-core';
 import { designToProject, projectToDesign, type GameDesign } from '../design';
 import { defaultProject } from '../project';
 import { AiError, defaultSettings, designGame, type AiSettings } from './index';
+import { explainProgram } from './explain';
 import { listModels } from './openai-compatible';
 import { systemPrompt } from './prompt';
 
@@ -256,5 +257,40 @@ describe('asking an OpenAI-compatible server', () => {
     const server = fakeServer([{ json: { data: [{ id: 'zeta' }, { id: 'alpha' }, { nope: 1 }] } }]);
     expect(await listModels('http://localhost:11434/v1', '', { fetch: server.fetch })).toEqual(['alpha', 'zeta']);
     expect(server.calls[0].url).toBe('http://localhost:11434/v1/models');
+  });
+});
+
+describe('explaining a program', () => {
+  const program = { facts: ['It draws with both player sprites.'], listing: 'F000  Start:     SEI\nF001             CLD' };
+
+  it('asks Claude for plain text, with the facts and the listing', async () => {
+    const server = fakeServer([{ json: anthropicMessage('It sets up the console.') }]);
+    const answer = await explainProgram(anthropic(), program, { fetch: server.fetch });
+    expect(answer).toEqual({ text: 'It sets up the console.', shortened: false });
+    const body = server.calls[0].body;
+    expect((body.output_config as { format?: unknown }).format).toBeUndefined();
+    expect(String(body.system)).toContain('beginner');
+    const content = (body.messages as { content: string }[])[0].content;
+    expect(content).toContain('both player sprites');
+    expect(content).toContain('F000  Start:     SEI');
+  });
+
+  it('asks an OpenAI-compatible server with no response format', async () => {
+    const server = fakeServer([{ json: chatCompletion('  It waits for the TV.  ') }]);
+    const answer = await explainProgram(local(), program, { fetch: server.fetch });
+    expect(answer.text).toBe('It waits for the TV.');
+    expect(server.calls[0].body.response_format).toBeUndefined();
+  });
+
+  it('sends only the first part of a very long listing to a local model, and says so', async () => {
+    const long = Array.from({ length: 3000 }, (_, i) => `F${i.toString(16).padStart(3, '0')}             NOP`).join('\n');
+    const server = fakeServer([{ json: chatCompletion('Lots of waiting.') }]);
+    const answer = await explainProgram(local(), { facts: [], listing: long }, { fetch: server.fetch });
+    expect(answer.shortened).toBe(true);
+    const sent = (server.calls[0].body.messages as { content: string }[])[1].content;
+    expect(sent.length).toBeLessThan(25_000);
+    expect(sent).toContain('only the first part');
+    // Cut at a line end, not in the middle of an instruction.
+    expect(sent.endsWith('NOP')).toBe(true);
   });
 });

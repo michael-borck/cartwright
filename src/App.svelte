@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import Assistant from './components/Assistant.svelte';
+  import Learn from './components/Learn.svelte';
   import ColorPicker from './components/ColorPicker.svelte';
   import RuleCards from './components/RuleCards.svelte';
   import ScreenEditor from './components/ScreenEditor.svelte';
@@ -14,12 +15,13 @@
   let project = $state(loadProject());
   let tv: Tv;
 
-  type Tab = 'sprites' | 'screen' | 'rules' | 'ai';
+  type Tab = 'sprites' | 'screen' | 'rules' | 'ai' | 'learn';
   const TABS: { id: Tab; label: string }[] = [
     { id: 'sprites', label: 'Sprites' },
     { id: 'screen', label: 'Screen' },
     { id: 'rules', label: 'Rules' },
     { id: 'ai', label: 'AI helper' },
+    { id: 'learn', label: 'Learn' },
   ];
   const TAB_KEY = 'cartwright.tab';
   function rememberedTab(): Tab {
@@ -45,6 +47,7 @@
     | { kind: 'idle' }
     | { kind: 'building' }
     | { kind: 'running'; used: number; free: number }
+    | { kind: 'rom'; name: string }
     | { kind: 'error'; message: string; details: string[] };
   let status = $state<Status>({ kind: 'idle' });
   let lastRom: Uint8Array | null = $state(null);
@@ -96,6 +99,27 @@
     }
   }
 
+  /** Plays a cartridge opened on the Learn tab, leaving the person's own game untouched. */
+  async function playRom(rom: Uint8Array, name: string) {
+    clearTimeout(rebuildTimer);
+    try {
+      await tv.play(rom);
+      status = { kind: 'rom', name };
+    } catch (e) {
+      status = { kind: 'error', message: `The emulator could not play ${name}. ${String((e as Error).message ?? e)}`, details: [] };
+    }
+  }
+
+  /** Builds the person's game without playing it, for the Learn tab to look inside. */
+  async function buildMine(): Promise<Uint8Array | null> {
+    try {
+      const result = await compileInWorker(generate($state.snapshot(project)).source);
+      return result.ok ? result.rom : null;
+    } catch {
+      return null;
+    }
+  }
+
   function download() {
     if (!lastRom) return;
     const blob = new Blob([lastRom as BlobPart], { type: 'application/octet-stream' });
@@ -137,7 +161,7 @@
   </label>
   <div class="actions">
     <button type="button" class="primary" onclick={play} disabled={status.kind === 'building'}>
-      {status.kind === 'building' ? 'Building…' : hasPlayed ? 'Restart' : 'Play'}
+      {status.kind === 'building' ? 'Building…' : hasPlayed && status.kind !== 'rom' ? 'Restart' : 'Play'}
     </button>
     <button type="button" onclick={download} disabled={!lastRom} title="Save the cartridge file (.bin) for Stella or a real console">
       Download ROM
@@ -229,6 +253,11 @@
           </label>
         </div>
       </div>
+    {:else if tab === 'learn'}
+      <div class="panel">
+        <h2>Learn from a cartridge</h2>
+        <Learn bind:project onplay={playRom} {buildMine} />
+      </div>
     {:else if tab === 'ai'}
       <div class="panel">
         <h2>AI helper</h2>
@@ -261,6 +290,8 @@
         Building your cartridge…
       {:else if status.kind === 'running'}
         <span>Running. Arrow keys move, Space is the fire button.</span>
+      {:else if status.kind === 'rom'}
+        <span>Playing {status.name}. Arrow keys move, Space is the fire button. Press Play to go back to your game.</span>
       {:else if status.kind === 'error'}
         <strong class="error">{status.message}</strong>
         {#if status.details.length}
@@ -399,6 +430,7 @@
   }
   .tabs {
     display: flex;
+    flex-wrap: wrap;
     gap: 4px;
     border-bottom: 1px solid var(--border);
   }

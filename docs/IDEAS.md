@@ -120,11 +120,38 @@ opening project files, and a home for the MCP server.
 - PAL television support.
 - Touch controls, so games can be played on a phone.
 
-## Learn mode
+## Learn tab
 
-Load an existing ROM, disassemble it, and have an AI annotate the assembly in
-plain words. Separate from the game maker, and best pointed at homebrew or
-your own games.
+**Done:** open a ROM, play it, see a plain-words summary, borrow the sprites
+and background it draws, read labelled assembly, and optionally ask an AI
+model to explain it.
+
+How it works, for whoever picks it up next:
+
+- "What it draws" hooks the emulator's video chip and samples the registers
+  at fixed points on every TV line. The beam position is re-read before every
+  sample, because most programs reset the chip's line counter while starting
+  up (finding that took a while).
+- The disassembler follows the program from the reset vector. Code reached
+  only through jump tables shows as data.
+
+Ideas not done:
+
+- Follow the program while it runs, to find code the static trace misses.
+- Open `.asm` and `.bas` files in a code mode (the assembler and batari Basic
+  are already inside). 8bitworkshop already does this well.
+- **Modding an existing ROM** (changing a sprite inside someone else's game
+  and saving the result). Left out on purpose: unlike everything else here,
+  all it can produce is a changed copy of someone else's game. Borrowing a
+  sprite into your own game is the supported route.
+
+## Copyright position
+
+- Cartwright ships no ROMs, links to none, and does not check ownership of
+  files a person opens. It cannot, and a tick-box would not change the law.
+- It says so once, plainly, on the Learn tab.
+- No Atari 2600 game is old enough for its copyright to have expired.
+- Not legal advice.
 
 ## VCS Game Maker
 
