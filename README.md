@@ -22,8 +22,8 @@ and tells you whether your picture would hold steady on a real TV.
 > **Status: early prototype.** Today you can draw two sprites, paint the
 > background, and build a small game from "when ... then ..." rule cards with
 > score, lives and sound. You can write batari Basic and 4K assembly programs
-> and run them. There is no step-by-step debugger yet, and the desktop app is
-> built and tested on a Mac only.
+> and run them. There is no step-by-step debugger yet. The desktop app is
+> released for macOS, Windows and Linux, and has been tried on a Mac only.
 
 ## Run it on your own computer
 
@@ -215,8 +215,8 @@ chase or patrol, rule cards (touch, fire button, timers, lives running out),
 score, lives, sound effects, meters for cartridge space and game memory, the
 AI helper, the Learn tab, and the Help tab with its walkthrough.
 
-Also done: the Music tab, the Code tab, project files, and a desktop app
-(built on a Mac so far).
+Also done: the Music tab, the Code tab, project files, a desktop app that
+updates itself, and direct downloads on the project page.
 
 Next, in order:
 
