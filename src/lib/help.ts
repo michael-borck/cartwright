@@ -63,7 +63,7 @@ export const GUIDE_STEPS: GuideStep[] = [
     title: 'Watch the two meters',
     text: [
       'Under the game are two bars. Cartridge space is how much of the 4,096 bytes on the cartridge your game fills. Memory for the game is how many of the console\'s spare bytes your rules need.',
-      'Walls and timers cost the most memory. If a bar fills up, Cartwright tells you what to remove.',
+      'If the cartridge fills up, Cartwright moves the game to a bigger one and tells you. Walls and timers cost the most memory. If that bar fills up, Cartwright tells you what to remove.',
     ],
   },
   {
@@ -86,6 +86,7 @@ export const HELP_SECTIONS: HelpSection[] = [
   { id: 'music', label: 'Making music' },
   { id: 'code', label: 'Writing code' },
   { id: 'machine', label: 'Why the 2600 is like this' },
+  { id: 'fit', label: 'When it will not fit' },
   { id: 'words', label: 'Words' },
   { id: 'problems', label: 'Problems' },
   { id: 'reading', label: 'Read more' },
@@ -216,9 +217,14 @@ export const WORDS: Word[] = [
       'A small square the console can draw as well as the sprites. Cartwright does not use it yet.',
   },
   {
+    term: 'Bank',
+    meaning:
+      'One 4,096-byte piece of a cartridge that is bigger than 4K. The console can see one bank at a time.',
+  },
+  {
     term: 'Bankswitching',
     meaning:
-      'A trick that lets a cartridge hold more than 4,096 bytes by swapping parts of itself in and out. Cartwright makes plain 4K cartridges and does not use it.',
+      'A trick that lets a cartridge hold more than 4,096 bytes by swapping banks in and out. Cartwright makes a plain 4K cartridge when the game fits, and an 8K one with two banks when it does not.',
   },
   {
     term: 'batari Basic',
@@ -330,6 +336,11 @@ export const WORDS: Word[] = [
       'The standard Atari 2600 emulator, free for Windows, Mac and Linux. It was also the code name of the console while Atari was designing it.',
   },
   {
+    term: 'Superchip',
+    meaning:
+      'A chip in some bigger cartridges that adds 128 bytes of memory to the console\'s own 128. In batari Basic, "set romsize 8kSC" asks for one.',
+  },
+  {
     term: 'TIA',
     meaning:
       'The Television Interface Adaptor, the chip that makes the picture and the sound. A program tells it what to draw on each line as the line is being drawn.',
@@ -343,7 +354,7 @@ export interface Reading {
   why: string;
 }
 
-/** Each link was opened and its author checked on 28 November 2026. */
+/** Each link was opened and its author checked on 28 November 2026, and the Kevin Horton one on 29 November. */
 export const READING: { heading: string; items: Reading[] }[] = [
   {
     heading: 'Play your game somewhere else',
@@ -417,6 +428,12 @@ export const READING: { heading: string; items: Reading[] }[] = [
         by: 'Paul Slocum',
         url: 'https://www.qotile.net/files/2600_music_guide.txt',
         why: 'Why 2600 music sounds slightly out of tune, and which notes the console can play.',
+      },
+      {
+        title: 'Cart Information: cart sizes and bankswitching methods',
+        by: 'Kevin Horton, 1997. Copy kept by AtariAge',
+        url: 'https://www.atariage.com/2600/programming/bankswitch_sizes.txt',
+        why: 'How every kind of bigger cartridge swaps its banks. Read it before writing bank switching in assembly.',
       },
     ],
   },

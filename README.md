@@ -11,9 +11,13 @@ the two. AI help is there if you want it and out of the way if you do not.
 
 Draw two sprites, paint a screen, set some rules, press **Play**, and your game
 runs on an emulated 2600 right next to the editor. **Download ROM** gives you a
-real 4K cartridge file, the kind that emulators such as
+real cartridge file, the kind that emulators such as
 [Stella](https://stella-emu.github.io/) and flash cartridges for the original
-console load.
+console load. It is a standard 4K cartridge, or an 8K one when your game
+outgrows that.
+
+The 2600 is small, and some ideas will not fit. When that happens Cartwright
+says what ran out, cartridge space, memory or time, and what to do about it.
 
 Or open the **Code** tab and write batari Basic or assembly language in an
 editor that explains the words under your pointer, marks mistakes as you type,

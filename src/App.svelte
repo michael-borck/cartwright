@@ -14,7 +14,9 @@
   import type { CompileResult } from './lib/compile-core';
   import { chooseFile, inDesktopApp, safeFileName, saveFile } from './lib/files';
   import { GUIDE_STEPS, HELP_SECTIONS } from './lib/help';
-  import { compileInWorker } from './lib/compiler';
+  import { compileInWorker, playInWorker } from './lib/compiler';
+  import { sizeName } from './lib/cartridge';
+  import { FIT_HELP, measureParts, programSpace } from './lib/fit';
   import { emptyRows, MAX_LIVES, PLAYFIELD_HEIGHT, PLAYFIELD_WIDTH } from './lib/project';
   import { addProgram, loadShelf, saveShelf } from './lib/programs';
   import { loadProject, normalize, saveProject } from './lib/storage';
@@ -97,11 +99,11 @@
   type Status =
     | { kind: 'idle' }
     | { kind: 'building' }
-    | { kind: 'running'; used: number; free: number }
+    | { kind: 'running'; used: number; room: number; cartridge: number; outgrew: number }
     | { kind: 'rom'; name: string }
     | { kind: 'code'; name: string }
     | { kind: 'tune'; what: string }
-    | { kind: 'error'; message: string; details: string[] };
+    | { kind: 'error'; message: string; details: string[]; help?: string };
   let status = $state<Status>({ kind: 'idle' });
   let lastRom: Uint8Array | null = $state(null);
   /** The file name Download ROM will offer, without its ending. */
@@ -193,9 +195,11 @@
       return;
     }
     status = { kind: 'building' };
-    const result = await compileInWorker(source);
+    // Cartwright wrote this program, so it picks the cartridge: 4K, or 8K when 4K is too small.
+    const result = await compileInWorker(source, 'bas', { grow: true });
     if (!result.ok) {
-      status = { kind: 'error', message: result.message, details: result.errors };
+      if (result.tooBig) await tooBigForAnyCartridge(result.tooBig.over);
+      else status = { kind: 'error', message: result.message, details: result.errors };
       return;
     }
     lastRom = result.rom;
@@ -203,10 +207,37 @@
     try {
       await tv.play(result.rom);
       hasPlayed = true;
-      status = { kind: 'running', used: result.romBytesUsed, free: result.romBytesFree };
+      // The game's own code lives in bank 1 of an 8K cartridge, so that is the space to watch.
+      const room = result.rom.length > 4096 ? 4096 : result.rom.length;
+      const free = programSpace(result.space)?.free ?? result.romBytesFree;
+      status = { kind: 'running', used: room - free, room, cartridge: result.rom.length, outgrew: result.outgrew?.over ?? 0 };
+      void checkTime(result.rom);
     } catch (e) {
       status = { kind: 'error', message: String((e as Error).message ?? e), details: [] };
     }
+  }
+
+  // While the person plays, a copy of the game is played behind the scenes
+  // with the buttons pressed, to see whether its rules ever take too long.
+  let slowFrame = $state(0);
+  let timeCheck = 0;
+  async function checkTime(rom: Uint8Array) {
+    const mine = ++timeCheck;
+    slowFrame = 0;
+    const timing = await playInWorker(rom);
+    if (mine === timeCheck && timing && timing.longest > 262) slowFrame = timing.longest;
+  }
+
+  /** The game does not fit even in the 8K cartridge. Say by how much, and what takes the room. */
+  async function tooBigForAnyCartridge(over: number) {
+    const snapshot = $state.snapshot(project);
+    const parts = await measureParts(snapshot, (source) => compileInWorker(source));
+    status = {
+      kind: 'error',
+      message: `This game is too big, even for an 8K cartridge${over > 0 ? `, by ${over.toLocaleString()} bytes` : ''}.`,
+      details: parts.length ? parts.map((p) => p.advice) : ['Remove a rule, or make the tune shorter.'],
+      help: FIT_HELP,
+    };
   }
 
   /** Plays a cartridge opened on the Learn tab, leaving the person's own game untouched. */
@@ -223,7 +254,7 @@
   /** Builds the person's game without playing it, for the Learn tab to look inside. */
   async function buildMine(): Promise<Uint8Array | null> {
     try {
-      const result = await compileInWorker(generate($state.snapshot(project)).source);
+      const result = await compileInWorker(generate($state.snapshot(project)).source, 'bas', { grow: true });
       return result.ok ? result.rom : null;
     } catch {
       return null;
@@ -286,7 +317,6 @@
     );
   }
 
-  const ROM_SIZE = 4096;
   const enemyLabel = $derived(project.enemy.name.trim() || 'Second sprite');
 </script>
 
@@ -493,8 +523,16 @@
         <span>Playing {status.name}. Arrow keys move, Space is the fire button. Press Play to go back to your game.</span>
       {:else if status.kind === 'error'}
         <strong class="error">{status.message}</strong>
-        {#if status.details.length}
+        {#if status.details.length && status.help}
+          <ul class="error-advice">
+            {#each status.details as line}<li>{line}</li>{/each}
+          </ul>
+        {:else if status.details.length}
           <pre class="error-details">{status.details.slice(0, 8).join('\n')}</pre>
+        {/if}
+        {#if status.help}
+          {@const section = status.help}
+          <button type="button" class="more" onclick={() => showHelp(section)}>What can I do when a game will not fit?</button>
         {/if}
       {:else}
         Nothing built yet.
@@ -521,13 +559,31 @@
     </label>
 
     {#if status.kind === 'running' && tab !== 'code'}
-      {@const pct = Math.round((status.used / ROM_SIZE) * 100)}
+      {@const pct = Math.round((status.used / status.room) * 100)}
+      {@const banked = status.cartridge > status.room}
+      {#if slowFrame > 0}
+        <p class="notice">
+          This game sometimes takes too long to think. A frame came to {slowFrame} TV lines and a TV
+          expects 262, so the picture will jump now and then. Use fewer rules, or fewer steps in each rule.
+          <button type="button" class="more" onclick={() => showHelp(FIT_HELP)}>Why?</button>
+        </p>
+      {/if}
+      {#if status.outgrew > 0}
+        <p class="notice">
+          This game is {status.outgrew.toLocaleString()} bytes too big for a 4K cartridge, so Cartwright made
+          it an {sizeName(status.cartridge)} one. It plays the same.
+          <button type="button" class="more" onclick={() => showHelp(FIT_HELP)}>What does that mean?</button>
+        </p>
+      {/if}
       <div class="meter">
         <div class="meter-label">
-          <span>Cartridge space</span>
-          <span>{status.used.toLocaleString()} of {ROM_SIZE.toLocaleString()} bytes ({pct}%)</span>
+          <span>
+            Cartridge space{banked ? `, ${sizeName(status.cartridge)} cartridge` : ''}
+            <button type="button" class="more" onclick={() => showHelp(FIT_HELP)}>What if it fills up?</button>
+          </span>
+          <span>{status.used.toLocaleString()} of {status.room.toLocaleString()} bytes{banked ? ' in bank 1' : ''} ({pct}%)</span>
         </div>
-        <div class="bar" role="meter" aria-valuemin="0" aria-valuemax={ROM_SIZE} aria-valuenow={status.used} aria-label="Cartridge space used">
+        <div class="bar" role="meter" aria-valuemin="0" aria-valuemax={status.room} aria-valuenow={status.used} aria-label="Cartridge space used">
           <div class="fill" style:width="{pct}%"></div>
         </div>
       </div>
@@ -774,6 +830,11 @@
     font-size: 12px;
     white-space: pre-wrap;
     color: var(--text-muted);
+  }
+  .error-advice {
+    margin: 6px 0;
+    padding-left: 20px;
+    font-size: 13px;
   }
   .notice {
     margin: 0;

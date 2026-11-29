@@ -19,6 +19,7 @@ import DASM from 'batari-basic/src/third-party/dasm';
 // @ts-expect-error - as above.
 import INCLUDES from 'batari-basic/src/fsContents';
 
+import { cartridgeOf, sizeName } from './cartridge';
 import type { Language } from './language';
 
 export { languageOf, type Language } from './language';
@@ -29,12 +30,35 @@ export interface Problem {
   message: string;
 }
 
+/**
+ * Room left in one 4K bank of the cartridge. Bank 0 means the cartridge is
+ * not split into banks. A negative number is how far over the bank is.
+ */
+export interface BankSpace {
+  bank: number;
+  free: number;
+}
+
+/** A program that needs more room than its cartridge has. */
+export interface TooBig {
+  /** Bytes over. 0 when the assembler did not say. */
+  over: number;
+  /** The bank that is full, or 0 when the cartridge has no banks. */
+  bank: number;
+  /** The cartridge's size in bytes. */
+  cartridge: number;
+  /** What the assembler reported before it stopped. */
+  space: BankSpace[];
+}
+
 export interface BuildSuccess {
   ok: true;
   rom: Uint8Array;
   /** Cartridge space in bytes. Only batari Basic reports how much is free. */
   romBytesUsed: number;
   romBytesFree: number;
+  /** The same, bank by bank. Empty for assembly language. */
+  space: BankSpace[];
   /** The assembler's listing: every line with the bytes it became. */
   listing: string;
   /** Names and their addresses, one per line. */
@@ -49,6 +73,8 @@ export interface BuildFailure {
   problems: Problem[];
   /** The same problems as text, for places that only show lines. */
   errors: string[];
+  /** Set when the only thing wrong is that the program does not fit. */
+  tooBig?: TooBig;
 }
 
 export type BuildResult = BuildSuccess | BuildFailure;
@@ -142,6 +168,23 @@ function failure(message: string, problems: Problem[]): BuildFailure {
   };
 }
 
+const count = (n: number) => n.toLocaleString('en');
+
+/** The failure for a program with nothing wrong except its size. */
+function doesNotFit(tooBig: TooBig, language: Language): BuildFailure {
+  const cartridge = `${sizeName(tooBig.cartridge)} cartridge`;
+  const by = tooBig.over > 0 ? `${count(tooBig.over)} ${tooBig.over === 1 ? 'byte' : 'bytes'}` : '';
+  let message: string;
+  if (language === 'asm') {
+    message = `The code runs ${by ? `${by} ` : ''}past the next "org" line. A 4K cartridge has room for 4,096 bytes, and the last 4 are the start addresses.`;
+  } else if (tooBig.bank > 0) {
+    message = by ? `Bank ${tooBig.bank} of the ${cartridge} is ${by} too full.` : `Bank ${tooBig.bank} of the ${cartridge} is full.`;
+  } else {
+    message = by ? `It is ${by} too big for a ${cartridge}.` : `It does not fit in a ${cartridge}.`;
+  }
+  return { ...failure('The program is too big.', [{ line: 0, message }]), tooBig };
+}
+
 const word = (name: string) => new RegExp(`(^|[^\\w.])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w.])`);
 const withoutComment = (line: string) => {
   const at = line.indexOf(';');
@@ -159,21 +202,29 @@ interface Assembled {
   errors: { file: string; line: number; message: string }[];
   /** Names used but never defined. */
   missing: string[];
-  bytesFree: number;
+  /** Room left, as batari Basic's own files report it. */
+  space: BankSpace[];
+  /** How far the code ran past where it had to end, when the assembler said. */
+  overrun: number;
   /** Anything else the assembler said that looked like trouble. */
   notes: string[];
 }
 
 function assemble(files: Record<string, string>): Assembled {
-  const result: Assembled = { status: 0, rom: null, listing: '', symbols: '', errors: [], missing: [], bytesFree: 0, notes: [] };
+  const result: Assembled = { status: 0, rom: null, listing: '', symbols: '', errors: [], missing: [], space: [], overrun: 0, notes: [] };
   const missing = new Set<string>();
   const say = (line: string) => {
     const text = String(line);
-    const space = /\s+(\d+) bytes of ROM space left/.exec(text);
+    // "2301 bytes of ROM space left", or "... left in bank 2". Negative when over.
+    const space = /(-?\d+) bytes of ROM space left(?: in bank (\d+))?/.exec(text);
     if (space) {
-      result.bytesFree = Number(space[1]);
+      const bank = Number(space[2] ?? 0);
+      result.space = [...result.space.filter((s) => s.bank !== bank), { bank, free: Number(space[1]) }];
       return;
     }
+    // "segment:  ff9c   vs current org: 1027b": the code ran past its end.
+    const past = /segment:\s+([0-9a-f]+).*vs current org:\s+([0-9a-f]+)/i.exec(text);
+    if (past) result.overrun = Math.max(0, parseInt(past[2], 16) - parseInt(past[1], 16));
     // "name   0000 ????   (R )" in the list of unresolved symbols.
     const unknown = /^(\S+)\s+0000\s+\?\?\?\?/.exec(text);
     if (unknown) {
@@ -236,12 +287,13 @@ function buildAssembly(source: string): BuildResult {
     const found = lines.findIndex((line) => pattern.test(withoutComment(line)));
     problems.push({ line: found + 1, message: `Nothing is called "${name}". Check the spelling, and that it is defined somewhere.` });
   }
-  if (problems.length) return failure('The assembler found a problem.', problems);
-  if (out.notes.some((note) => /vs current org/i.test(note))) {
-    return failure('The program is too big.', [
-      { line: 0, message: 'The code runs past the next "org" line. A 4K cartridge has room for 4,096 bytes, and the last 4 are the start addresses.' },
-    ]);
+  const tooBig: TooBig = { over: out.overrun, bank: 0, cartridge: 4096, space: [] };
+  if (problems.length) {
+    const result = failure('The assembler found a problem.', problems);
+    // "Too big" arrives as a mistake on one line. Keep the line and say what it means.
+    return out.errors.some((e) => /Origin Reverse-indexed/i.test(e.message)) ? { ...result, tooBig } : result;
   }
+  if (out.notes.some((note) => /vs current org/i.test(note))) return doesNotFit(tooBig, 'asm');
   if (!out.rom) {
     const notes = out.notes.map((message) => ({ line: 0, message }));
     return failure(
@@ -262,6 +314,7 @@ function buildAssembly(source: string): BuildResult {
     rom: out.rom,
     romBytesUsed: out.rom.length,
     romBytesFree: 0,
+    space: [],
     listing: out.listing,
     symbols: out.symbols,
     assembly: source,
@@ -340,7 +393,9 @@ function sourceLines(generated: string[], source: string[]): number[] {
 }
 
 function buildBasic(original: string): BuildResult {
-  const source = oldDialect(original);
+  // Without a line break at the very end, batari Basic garbles the last line
+  // and says nothing. A program that ends in "return" then runs off its end.
+  const source = `${oldDialect(original).replace(/\s+$/, '')}\n`;
   const sourceText = source.split('\n');
 
   // Step 1: the preprocessor spaces the program out for the compiler.
@@ -416,8 +471,20 @@ function buildBasic(original: string): BuildResult {
   const lineOf = sourceLines(mine, sourceText);
   const toSource = (asmLine: number) => (asmLine >= mineStart && asmLine <= mineEnd ? (lineOf[asmLine - mineStart] ?? 0) : 0);
 
+  // A bank that is over reports a negative number of bytes left.
+  const cartridge = cartridgeOf(source).bytes;
+  const space = [...out.space].sort((a, b) => a.bank - b.bank);
+  const full = space.find((s) => s.free < 0);
+  const tooBig: TooBig | null = full
+    ? { over: -full.free, bank: full.bank, cartridge, space }
+    : out.overrun > 0
+      ? { over: out.overrun, bank: 0, cartridge, space }
+      : null;
+
   const dimLine = (name: string) => sourceText.findIndex((line) => new RegExp(`^\\s+dim\\s+${name}\\b`).test(line)) + 1;
   for (const e of out.errors) {
+    // This is the assembler's way of saying a bank is full, which is reported below.
+    if (tooBig && /Origin Reverse-indexed/i.test(e.message)) continue;
     if (e.file === 'main.asm') {
       const line = toSource(e.line);
       // batari Basic let the line through, but what it wrote for it is not valid.
@@ -453,6 +520,7 @@ function buildBasic(original: string): BuildResult {
     }
   }
   if (problems.length) return failure('The program has a mistake batari Basic did not catch.', problems);
+  if (tooBig) return doesNotFit(tooBig, 'bas');
   if (!out.rom) {
     const notes = [...out.notes, ...out.missing.map((name) => `Nothing is called "${name}".`)].slice(0, 6);
     return failure(
@@ -465,11 +533,13 @@ function buildBasic(original: string): BuildResult {
       { line: 0, message: out.notes[0] ?? 'It gave no reason. Look at the last line you changed.' },
     ]);
   }
+  const free = space.reduce((sum, s) => sum + s.free, 0);
   return {
     ok: true,
     rom: out.rom,
-    romBytesUsed: out.rom.length - out.bytesFree,
-    romBytesFree: out.bytesFree,
+    romBytesUsed: out.rom.length - free,
+    romBytesFree: free,
+    space,
     listing: out.listing,
     symbols: out.symbols,
     assembly: halves[0],

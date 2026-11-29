@@ -84,6 +84,11 @@ Cartwright uses no code from these, but it would not exist without them.
   which lists the frequency of every tone and pitch. The Music tab's notes
   are checked against it. His tables build on **Ron Fries**'s TIASOUND and
   **Glenn Saunders**'s note charts.
+- **Kevin Horton**, for
+  [*Cart Information*](https://www.atariage.com/2600/programming/bankswitch_sizes.txt)
+  (1997), which worked out how every kind of bigger cartridge swaps its
+  banks. Cartwright's help on what to do when a game will not fit leans on
+  it, and on the bank switching chapter of the batari Basic manual.
 - **Charles Sinnett** and **B. Watson**, who rebuilt the *Stella Programmer's
   Guide* as text and then as a web page, which is the copy most people read.
 - **Robin Edwards**, for the open-source UnoCart 2600, and the makers of the

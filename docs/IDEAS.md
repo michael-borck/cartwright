@@ -3,7 +3,7 @@
 Notes on things we discussed and decided to leave for later, with the reasons,
 so they can be picked up again without redoing the thinking.
 
-Last updated: 2026-11-28 (Help, Code and Music tabs; desktop app; change of direction).
+Last updated: 2026-11-29 (what Cartwright says and does when a game will not fit).
 
 ## Direction (decided 28 November 2026)
 
@@ -21,6 +21,11 @@ What follows from it:
 - The visual side and the code side share the game screen, the compiler and
   the help. Code can start from a visual game, as a copy.
 - Explanations in plain words are part of each feature, not an extra.
+- Added 29 November 2026: Cartwright is a tool for building a whole game,
+  with every tool that takes (pictures, rules, music, code). The 2600 is small,
+  so some designs will not fit. When that happens Cartwright says so in plain
+  words, says what ran out, and offers the way out, for example an 8K
+  cartridge. See "When it will not fit" below.
 
 ## Agreed order of work
 
@@ -33,6 +38,53 @@ What follows from it:
 5. A debugger for the Code tab.
 6. MCP server.
 7. Revisit the visual engine only when a specific game idea won't fit.
+
+## When it will not fit
+
+A game can run out of three things: cartridge space, memory and time in each
+frame. Each has its own message and its own fix, and the Help tab has a page
+on all three. `src/lib/fit.ts` holds the advice and `src/lib/cartridge.ts` the
+cartridge sizes.
+
+What happens now:
+
+- **Space, visual game.** Too big for 4K is built as an 8K cartridge (bank
+  switching, the F8 kind) and a note says so. Too big for that as well gets a
+  message with the bytes over and how many the tune and the rules each take,
+  found by building the game again without each.
+- **Space, Code tab.** The message gives the bytes over, or the bank that is
+  full. One button adds `set romsize 8k`. Moving code into other banks is
+  explained and left to the person.
+- **Time, visual game.** After each build a copy is played for three seconds
+  with fire pressed and the joystick moved, and a note appears if a frame is
+  longer than 262 lines.
+- **Time, Code tab.** Measured on every build, as before, now with advice.
+- **Memory.** Unchanged: the visual game counts its 26 variables.
+
+Found while building it:
+
+- A visual game with about 16 rules of six steps each already runs long
+  frames, in 4K or 8K. For rule-heavy games the time limit arrives at about
+  the same point as the 4K space limit, so the 8K cartridge mostly buys room
+  for the tune.
+- An 8K build gives the program about 4,000 bytes in bank 1 and leaves about
+  2,700 free in bank 2, beside batari Basic's own code. The visual game does
+  not use bank 2 yet.
+- The compiler Cartwright carries garbled the last line of a program that did
+  not end with a line break, without a word. The build step now adds one.
+- That compiler has no `vblank` section and no `r000`/`w000` names. With
+  `set romsize 8kSC` it does free `var0` to `var47`.
+
+Still to do:
+
+- Put the tune and its player in bank 2 of an 8K visual game, which would
+  free about 700 bytes of bank 1.
+- Spread a visual game's rules over two frames when there are many, so that
+  rule-heavy games keep time.
+- Make the played check smarter. It can miss a rule that fires later than
+  three seconds in.
+- An assembly example with bank switching.
+- A count of memory for programs written in the Code tab.
 
 ## The engine: batari Basic for now
 
