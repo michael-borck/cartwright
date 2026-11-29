@@ -5,11 +5,13 @@
   import CodeEditor from './CodeEditor.svelte';
   import { AiError, isReady, loadSettings } from '../lib/ai';
   import { explainSource } from '../lib/ai/explain';
+  import { setCartridge, sizeName, type CartridgeSize } from '../lib/cartridge';
   import { generate } from '../lib/codegen';
   import type { CompileResult, FrameTiming } from '../lib/compile-core';
   import { compileInWorker } from '../lib/compiler';
   import { BLANK, EXAMPLES } from '../lib/examples';
   import { chooseFile, safeFileName, saveFile } from '../lib/files';
+  import { FIT_HELP, spaceAdvice, timeAdvice } from '../lib/fit';
   import { addProgram, languageOfProgram, loadShelf, saveShelf, starterShelf } from '../lib/programs';
   import type { Project } from '../lib/project';
 
@@ -43,7 +45,7 @@
     const mine = ++request;
     const { name, source } = current;
     building = true;
-    const built = await compileInWorker(source, languageOfProgram(current), true);
+    const built = await compileInWorker(source, languageOfProgram(current), { measure: true });
     // A newer edit has started its own build; this one is out of date.
     if (mine !== request) return;
     building = false;
@@ -79,6 +81,28 @@
   });
 
   const problems = $derived(result && !result.ok ? result.problems : []);
+
+  // ---- When it does not fit ----
+
+  /** What to do about a program that is too big for its cartridge. */
+  const tooBigAdvice = $derived(result && !result.ok && result.tooBig ? spaceAdvice(result.tooBig, language) : null);
+  /** What to do about frames that run long. Short frames are a counting mistake, not a shortage. */
+  const tooSlowAdvice = $derived(result?.ok && result.timing && result.timing.longest > 262 ? timeAdvice(language) : null);
+
+  /** Changes the program to ask for a bigger cartridge. */
+  function grow(to: CartridgeSize) {
+    current.source = setCartridge(current.source, to);
+    note = `The program now asks for ${to === '8k' ? 'an' : 'a'} ${to.toUpperCase()} cartridge, on the line that says "set romsize ${to}".`;
+  }
+
+  /** "2,301 bytes to spare", or the same bank by bank for a bigger cartridge. */
+  function spareText(built: CompileResult & { ok: true }): string {
+    const bytes = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'byte' : 'bytes'}`;
+    const banks = built.space.filter((s) => s.bank > 0);
+    if (banks.length < 2) return `with ${bytes(built.romBytesFree)} to spare`;
+    const each = banks.map((s) => `${s.free.toLocaleString()} in bank ${s.bank}`);
+    return `in ${banks.length} banks. Bytes to spare: ${each.slice(0, -1).join(', ')} and ${each[each.length - 1]}`;
+  }
 
   function timingText(timing: FrameTiming): { good: boolean; text: string } {
     if (timing.steady) return { good: true, text: 'Every frame is 262 lines, so the picture holds steady on a TV.' };
@@ -264,15 +288,37 @@
         </li>
       {/each}
     </ul>
+    {#if tooBigAdvice}
+      <div class="advice">
+        <strong>What you can do</strong>
+        <ol>
+          {#each tooBigAdvice.tries as step}<li>{step}</li>{/each}
+        </ol>
+        {#if tooBigAdvice.grow}
+          {@const bigger = tooBigAdvice.grow}
+          <button type="button" class="small" onclick={() => grow(bigger.to)}>{bigger.label}</button>
+        {/if}
+        <button type="button" class="more" onclick={() => onhelp(FIT_HELP)}>More about what to do when it will not fit</button>
+      </div>
+    {/if}
   {:else}
     {@const timing = result.timing ? timingText(result.timing) : null}
     <span>
       <strong class="good">It builds.</strong>
-      A {result.rom.length.toLocaleString()}-byte cartridge{#if language === 'bas'}, with {result.romBytesFree.toLocaleString()} bytes to spare{/if}.
+      {sizeName(result.rom.length) === '8K' ? 'An' : 'A'} {sizeName(result.rom.length)} cartridge{#if language === 'bas'}, {spareText(result)}{/if}.
       {#if !hasRun}Press Play to run it.{/if}
     </span>
     {#if timing}
       <p class:bad={!timing.good} class="timing">{timing.text}</p>
+    {/if}
+    {#if tooSlowAdvice}
+      <div class="advice">
+        <strong>What you can do</strong>
+        <ol>
+          {#each tooSlowAdvice as step}<li>{step}</li>{/each}
+        </ol>
+        <button type="button" class="more" onclick={() => onhelp(FIT_HELP)}>More about what to do when it will not fit</button>
+      </div>
     {/if}
   {/if}
 </div>
@@ -403,6 +449,21 @@
     font-size: 13px;
   }
   .problems li {
+    margin-bottom: 4px;
+  }
+  .advice {
+    margin-top: 10px;
+    padding: 10px 12px;
+    font-size: 13px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .advice ol {
+    margin: 6px 0 8px;
+    padding-left: 20px;
+  }
+  .advice li {
     margin-bottom: 4px;
   }
   .timing {

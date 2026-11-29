@@ -3,6 +3,7 @@
   // the app also uses are read from the code so the two cannot disagree.
   import { VARIABLES_TOTAL } from '../lib/codegen';
   import { EXAMPLES } from '../lib/examples';
+  import { BANK_EXAMPLE, timeAdvice } from '../lib/fit';
   import { IN_TUNE_CENTS, VOICES } from '../lib/music';
   import {
     ACTION_HELP,
@@ -229,7 +230,7 @@
     <h3>Beside the game screen</h3>
     <ul>
       <li><strong>Update the game as I edit</strong> rebuilds the game about half a second after each change, once you have pressed Play. Untick it if the restarts get in your way.</li>
-      <li><strong>Cartridge space</strong> shows how much of the cartridge's 4,096 bytes the game fills. Part of it is the routine that draws the picture, so the bar never starts at zero.</li>
+      <li><strong>Cartridge space</strong> shows how much of the cartridge's 4,096 bytes the game fills. Part of it is the routine that draws the picture, so the bar never starts at zero. A game that outgrows 4,096 bytes gets a bigger cartridge, and Cartwright says so. <button type="button" class="more" onclick={() => (section = 'fit')}>When it will not fit</button> explains.</li>
       <li><strong>Memory for the game</strong> shows how many of the {VARIABLES_TOTAL} spare bytes of memory your game needs. The table below says what costs what.</li>
       <li><strong>See the code Cartwright wrote</strong> shows the batari Basic program. The comments in it use the words from your rule cards. Editing it there does nothing, because Cartwright writes it again each time.</li>
       <li>Yellow notes under the screen are warnings, such as a rule that can never run. The game still builds.</li>
@@ -420,7 +421,9 @@
     </p>
     <p>
       The cartridge is separate. It holds the program, 4,096 bytes of it, and the console can read it but
-      never change it.
+      never change it. Bigger cartridges exist, and
+      <button type="button" class="more" onclick={() => (section = 'fit')}>When it will not fit</button>
+      says how they work.
     </p>
 
     <h3>Why the sounds are simple</h3>
@@ -433,8 +436,144 @@
     <h3>Why rules have to be quick</h3>
     <p>
       Your rules run in the short gap after the TV finishes one picture and before it starts the next. If
-      they took too long, the next picture would start late and the screen would roll. Cartwright's rules
-      are short enough to fit, and its tests check that every frame is exactly 262 lines.
+      they took too long, the next picture would start late and the screen would roll. A handful of rules
+      fits easily. A great many firing at once do not, and Cartwright warns you when a game runs long.
+    </p>
+  {:else if current === 'fit'}
+    <p>
+      The 2600 is small in three ways, and a game can outgrow any of them. This page says how you find out
+      which one, and what to do about it, cheapest fix first.
+    </p>
+    <table>
+      <thead>
+        <tr><th>What ran out</th><th>How you find out</th><th>First thing to try</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th>Cartridge space</th>
+          <td>A message says the game or program is too big, and by how many bytes.</td>
+          <td>A bigger cartridge.</td>
+        </tr>
+        <tr>
+          <th>Memory</th>
+          <td>A message says the game needs more than {VARIABLES_TOTAL} variables. In your own program, you run out of letters.</td>
+          <td>Use less, or pack more into each byte.</td>
+        </tr>
+        <tr>
+          <th>Time</th>
+          <td>The picture rolls or jitters. A note under the game, or on the Code tab, says a frame is more than 262 lines.</td>
+          <td>Do less in each frame.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>Cartridge space</h3>
+    <p>
+      A plain cartridge holds 4,096 bytes, called 4K, and the console's processor cannot see more than
+      that at once. A bigger cartridge gets round this with <strong>bank switching</strong>. It holds two
+      or more 4K pieces called banks, and a small chip inside swaps one for another when the program asks.
+      The console still sees 4K at a time. Most of the bigger games of the 1980s worked this way.
+    </p>
+    <p>
+      <strong>On the Sprites, Screen and Rules tabs</strong> Cartwright does this for you. When your game
+      is too big for 4K, it builds an 8K cartridge with two banks and puts a note under the game screen.
+      The game plays the same. The Cartridge space bar then counts bank 1, which is where your game's own
+      code lives. If the game outgrows that as well, Cartwright says how many bytes it is over and how
+      many the tune and the rules each take, so you know what to cut.
+    </p>
+    <p>
+      <strong>On the Code tab</strong> the choice is yours. When a batari Basic program is too big, the
+      message says by how many bytes and offers <strong>Make it an 8K cartridge</strong>. That adds one
+      line near the top of the program:
+    </p>
+    <pre>{` set romsize 8k`}</pre>
+    <p>
+      With that line your program has bank 1 to itself, about 4,000 bytes. On a 4K cartridge it shares the
+      space with batari Basic's own drawing code, which takes about 1,300. That code moves to bank 2, and
+      bank 2 still has about 2,700 bytes free.
+    </p>
+    <p>To use the room in bank 2, move part of the program below a <code>bank 2</code> line and say which bank when you jump to it:</p>
+    <pre>{BANK_EXAMPLE}</pre>
+    <ul>
+      <li>Write <code>bank 2</code> with a space to start a bank, and <code>bank2</code> without one after goto or gosub.</li>
+      <li>A jump between banks is slower than an ordinary one. A few in each frame is fine. Hundreds are not.</li>
+      <li>A data table has to sit in the same bank as the lines that read it, so move the two together.</li>
+      <li>Sprite pictures can stay where they are. batari Basic puts them in the last bank by itself.</li>
+      <li>The last bank always has less room, because the drawing code lives there.</li>
+    </ul>
+    <p>
+      <code>set romsize 16k</code> gives four banks and <code>set romsize 32k</code> gives eight. They add
+      empty banks, and the program still has to be moved into them as above.
+    </p>
+    <p>
+      A bigger cartridge costs nothing in an emulator. Stella works out the kind of cartridge from the
+      file. Flash cartridges play them on a real console as well. A cartridge built to hold one game needs
+      a board with the bank switching chip on it.
+    </p>
+    <p>
+      <strong>In assembly language</strong> you write the bank switching yourself. On the usual 8K
+      cartridge, touching address $1FF8 swaps in the first bank and $1FF9 the second. The swap happens
+      underneath the running program, so the few instructions that do it have to sit at the same address
+      in both banks. Cartwright has no example of this yet. Kevin Horton's guide, under
+      <button type="button" class="more" onclick={() => (section = 'reading')}>Read more</button>, describes
+      every kind of cartridge.
+    </p>
+
+    <h3>Memory</h3>
+    <p>
+      The console has 128 bytes of memory. batari Basic's drawing code keeps most of them and leaves
+      {VARIABLES_TOTAL} for the game, named a to z.
+    </p>
+    <p>
+      <strong>On the Sprites, Screen and Rules tabs</strong> the Memory for the game bar counts them. When
+      it is full, Cartwright tells you what to remove. Solid walls cost {MEMORY_BYTES.solidWalls} bytes
+      and every timer rule costs one, so those are the places to look. The table under
+      <button type="button" class="more" onclick={() => (section = 'tabs')}>What each part does</button>
+      lists every cost.
+    </p>
+    <p><strong>On the Code tab</strong> there are three ways to get more out of the same memory:</p>
+    <ul>
+      <li>
+        One variable can hold eight yes-or-no answers. After <code>dim flags = a</code>, the eight are
+        <code>{'flags{0}'}</code> to <code>{'flags{7}'}</code>, and each can be set to 0 or 1 and tested with if.
+      </li>
+      <li>A variable that is only needed for a moment can be used again for something else later in the frame.</li>
+      <li>
+        A cartridge can carry memory of its own. <code>set romsize 8kSC</code> asks for an 8K cartridge
+        with a Superchip, and gives the program 48 more variables named var0 to var47. On a plain
+        cartridge those 48 names are the memory that holds the walls, so writing to them scribbles on the
+        screen.
+      </li>
+    </ul>
+
+    <h3>Time</h3>
+    <p>
+      The program does its thinking in the gaps between one picture and the next. If the thinking takes
+      too long, the next picture starts late, the frame comes to more than 262 lines, and the TV loses its
+      place.
+    </p>
+    <p>
+      A bigger cartridge does not help here. It adds space, and this is a shortage of time. No cartridge
+      makes the processor faster.
+    </p>
+    <p>
+      <strong>On the Sprites, Screen and Rules tabs</strong> a handful of rules fits easily. The trouble
+      comes when many rules fire in the same frame, for example a dozen that all start with "When the
+      player touches", each with several steps. Each time it builds your game, Cartwright also plays a
+      copy behind the scenes for a few seconds, pressing fire and steering. If a frame runs long it puts a
+      note under the game screen. The cure is fewer rules, or fewer steps in each. That check plays only
+      a few seconds, so it can miss a rule that fires later in the game.
+    </p>
+    <p><strong>On the Code tab</strong> every build is run for a moment and measured. When a frame is too long:</p>
+    <ul>
+      {#each timeAdvice('bas').slice(1) as tip}<li>{tip}</li>{/each}
+    </ul>
+
+    <h3>If none of that is enough</h3>
+    <p>
+      Then the idea is bigger than the machine, which happened to the people who made the original games
+      too. Their answer was to find the simple game inside the idea: fewer things on screen, one screen at
+      a time, one job per frame. The limits are why 2600 games look the way they do.
     </p>
   {:else if current === 'words'}
     <label class="filter">
@@ -488,6 +627,19 @@
       <dd>
         Your rules need more memory than the console has spare. Remove a timer rule. If that is not enough,
         untick "Walls are solid", which frees {MEMORY_BYTES.solidWalls} bytes.
+      </dd>
+
+      <dt>"This game is too big", or "The program is too big"</dt>
+      <dd>
+        It needs more cartridge space than it has.
+        <button type="button" class="more" onclick={() => (section = 'fit')}>When it will not fit</button>
+        has the ways out.
+      </dd>
+
+      <dt>A note says Cartwright made an 8K cartridge</dt>
+      <dd>
+        Your game outgrew the standard 4K cartridge, so Cartwright built the next size up. It plays the
+        same, in the browser, in Stella and on a flash cartridge.
       </dd>
 
       <dt>A yellow note appeared under the game</dt>
@@ -654,5 +806,23 @@
   }
   a {
     color: var(--accent);
+  }
+  .more {
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  pre {
+    margin: 6px 0 10px;
+    padding: 10px 12px;
+    font-size: 13px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow-x: auto;
   }
 </style>

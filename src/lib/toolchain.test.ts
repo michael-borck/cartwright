@@ -177,3 +177,15 @@ describe('measuring frames', () => {
     expect(timing.steady).toBe(false);
   });
 });
+
+describe('the last line of a program', () => {
+  it('is kept when the file does not end with a line break', async () => {
+    const program = ' set romsize 8k\nmain\n gosub tick bank2\n drawscreen\n goto main\n bank 2\ntick\n a = a + 1\n return';
+    const ended = build(`${program}\n`, 'bas');
+    const cut = build(program, 'bas');
+    if (!ended.ok || !cut.ok) throw new Error('expected both to build');
+    expect(cut.rom).toEqual(ended.rom);
+    // Before this was fixed the final "return" was lost and the frames came up short.
+    expect(await measureFrames(cut.rom)).toMatchObject({ steady: true });
+  });
+});
