@@ -237,6 +237,32 @@ Ideas parked for later, with the reasoning behind them, are in
 with a cycle checker, is also in [docs/](docs/). It may return as an
 "advanced" engine.
 
+## Learn more
+
+Cartwright is one way in. The **Help** tab's reading list points to the places
+the homebrew scene learned from, each with a line on why it is worth your time.
+The short version:
+
+- **Designing the game.** [*Design the Game, Direct the AI*](https://michael-borck.github.io/design-the-game-direct-ai/)
+  is a free book by Cartwright's author about making 2600 games with game and
+  design theory as the guide. Its genre cards and diagnosis table work for a
+  game made in Cartwright, and its approach to directing a model is the one the
+  AI helper follows.
+- **batari Basic.** [batari Basic Commands](https://www.randomterrain.com/atari-2600-memories-batari-basic-commands.html)
+  at Random Terrain is in practice the manual for the language Cartwright
+  writes.
+- **The machine.** Andrew Davie's [*Atari 2600 Programming for Newbies*](https://www.randomterrain.com/atari-2600-memories-tutorial-andrew-davie-01.html),
+  Kirk Israel's [*2600 101*](https://alienbill.com/2600/101/) and the
+  [*Stella Programmer's Guide*](https://alienbill.com/2600/101/docs/stella.html).
+- **Other tools.** [8bitworkshop](https://8bitworkshop.com/) for a debugger in
+  the browser, [Atari Dev Studio](https://github.com/chunkypixel/atari-dev-studio)
+  for batari Basic, DASM and Stella on your own computer, and
+  [VCS Game Maker](https://haroldo-ok.itch.io/vcs-game-maker) for another
+  no-code route.
+
+Everyone whose work Cartwright builds on is in
+[ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md).
+
 ## Credits and licence
 
 Cartwright is free software under the [GPL-3.0](LICENSE).
