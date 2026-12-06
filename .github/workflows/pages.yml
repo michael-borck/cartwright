@@ -1,6 +1,6 @@
 # Tests the app, then publishes the landing page and the app to GitHub Pages:
-#   https://michael-borck.github.io/cartwright/      landing page (site/)
-#   https://michael-borck.github.io/cartwright/app/  the app
+#   https://retroverse-studios.github.io/cartwright/      landing page (site/)
+#   https://retroverse-studios.github.io/cartwright/app/  the app
 name: Publish site
 
 on:

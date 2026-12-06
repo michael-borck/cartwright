@@ -617,10 +617,10 @@
   {#if desktop}
     <button type="button" class="more" onclick={() => updater?.checkNow()}>Check for a newer version</button>
   {:else}
-    <a href="https://michael-borck.github.io/cartwright/#get" target="_blank" rel="noreferrer">Get the desktop app</a>
+    <a href="https://retroverse-studios.github.io/cartwright/#get" target="_blank" rel="noreferrer">Get the desktop app</a>
   {/if}
-  <a href="https://github.com/michael-borck/cartwright" target="_blank" rel="noreferrer">Source code</a>
-  <a href="https://github.com/michael-borck/cartwright/blob/main/ACKNOWLEDGEMENTS.md" target="_blank" rel="noreferrer">Credits and history</a>
+  <a href="https://github.com/retroverse-studios/cartwright" target="_blank" rel="noreferrer">Source code</a>
+  <a href="https://github.com/retroverse-studios/cartwright/blob/main/ACKNOWLEDGEMENTS.md" target="_blank" rel="noreferrer">Credits and history</a>
   <a href="./third-party-licenses.txt" target="_blank" rel="noreferrer">Licences of the software inside</a>
 </footer>
 

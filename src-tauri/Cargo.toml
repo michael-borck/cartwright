@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Make Atari 2600 games: draw and set rules, or write batari Basic and assembly."
 authors = ["Michael Borck"]
 license = "GPL-3.0-only"
-repository = "https://github.com/michael-borck/cartwright"
+repository = "https://github.com/retroverse-studios/cartwright"
 edition = "2024"
 rust-version = "1.90"
 
