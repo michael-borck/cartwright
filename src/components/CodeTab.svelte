@@ -62,6 +62,19 @@
     return buildNow(true);
   }
 
+  /** Builds the open program as it is now, for Download ROM. Nothing is played. */
+  export async function build(): Promise<{ ok: true; rom: Uint8Array; fileName: string } | { ok: false; message: string }> {
+    const { name, source } = current;
+    const built = await compileInWorker(source, languageOfProgram(current));
+    if (built.ok) return { ok: true, rom: built.rom, fileName: name.replace(/\.[^.]+$/, '') };
+    return {
+      ok: false,
+      message: built.tooBig
+        ? `${name} is too big for its cartridge, so there is nothing to save yet. The note under the editor says what to do.`
+        : `${name} has a mistake in it, so there is nothing to save yet. The marks in the editor show where.`,
+    };
+  }
+
   // Build a moment after each change, so mistakes show up while typing.
   let timer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
