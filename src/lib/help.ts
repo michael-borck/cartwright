@@ -354,7 +354,7 @@ export interface Reading {
   why: string;
 }
 
-/** Each link was opened and its author checked on 28 November 2026, and the Kevin Horton one on 29 November. */
+/** Each link was opened and its author checked on 28 November 2026, the Kevin Horton one on 29 November, and the design and other-tools links on 6 December. */
 export const READING: { heading: string; items: Reading[] }[] = [
   {
     heading: 'Play your game somewhere else',
@@ -392,7 +392,7 @@ export const READING: { heading: string; items: Reading[] }[] = [
         title: '8bitworkshop',
         by: 'Steven Hugg',
         url: 'https://8bitworkshop.com/',
-        why: 'When you want to write the code yourself, go here. It is a code editor, emulator and debugger in the browser, for batari Basic and assembly. Paste in the code Cartwright wrote and carry on from there.',
+        why: 'A code editor, emulator and debugger in the browser, for batari Basic and assembly, and for other consoles of the time. Go here when you need a debugger. Copy your program from the Code tab and carry on there.',
       },
     ],
   },
@@ -434,6 +434,46 @@ export const READING: { heading: string; items: Reading[] }[] = [
         by: 'Kevin Horton, 1997. Copy kept by AtariAge',
         url: 'https://www.atariage.com/2600/programming/bankswitch_sizes.txt',
         why: 'How every kind of bigger cartridge swaps its banks. Read it before writing bank switching in assembly.',
+      },
+    ],
+  },
+  {
+    heading: 'Design a better game',
+    items: [
+      {
+        title: 'Design the Game, Direct the AI',
+        by: 'Michael Borck',
+        url: 'https://michael-borck.github.io/design-the-game-direct-ai/',
+        why: 'A free book about making 2600 games with game and design theory as the guide: what to put in a brief, how to tell why a game feels wrong, and what to change. Its genre cards and diagnosis table work for a game made here too.',
+      },
+    ],
+  },
+  {
+    heading: 'Other tools',
+    items: [
+      {
+        title: 'Atari Dev Studio',
+        by: 'chunkypixel',
+        url: 'https://github.com/chunkypixel/atari-dev-studio',
+        why: 'An extension for Visual Studio Code that brings batari Basic, the DASM assembler and Stella together on your own computer. The usual next step when a game outgrows the browser.',
+      },
+      {
+        title: 'VCS Game Maker',
+        by: 'Haroldo O. Pinheiro',
+        url: 'https://haroldo-ok.itch.io/vcs-game-maker',
+        why: 'Another way to make a 2600 game in the browser without code, built from blocks. Cartwright follows the trail it blazed.',
+      },
+      {
+        title: 'PlayerPal and Atari Background Builder',
+        by: 'Kirk Israel',
+        url: 'https://alienbill.com/2600/playerpalnext.html',
+        why: 'The sprite editor many homebrewers started with. Its sister tool, Atari Background Builder, draws large backgrounds.',
+      },
+      {
+        title: 'MiniDig',
+        by: 'Collected from the Stella mailing list',
+        url: 'https://www.qotile.net/minidig/',
+        why: 'The best of twenty years of the Stella mailing list: guides, tutorials and the technical notes the homebrew craft was built on.',
       },
     ],
   },

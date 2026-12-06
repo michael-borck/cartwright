@@ -73,6 +73,14 @@
     return playSong($state.snapshot(song) as Song, 'your tune');
   }
 
+  /** Builds the whole tune as it is now, for Download ROM. Nothing is played. */
+  export async function build(): Promise<{ ok: true; rom: Uint8Array; fileName: string } | { ok: false; message: string }> {
+    if (isEmpty(song)) return { ok: false, message: 'The tune has no notes yet, so there is nothing to save.' };
+    const built = await compileInWorker(songToAssembly($state.snapshot(song) as Song, title), 'asm');
+    if (!built.ok) return { ok: false, message: `The tune could not be built. ${built.errors.join(' ')}` };
+    return { ok: true, rom: built.rom, fileName: `${safeFileName(title, 'tune')}-tune` };
+  }
+
   function stop() {
     request++;
     live = false;

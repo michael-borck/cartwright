@@ -351,7 +351,8 @@
     <p>
       Programs stay in this browser, like your game. <strong>Save to a file</strong> writes the open
       program to your computer, and <strong>Open a file</strong> reads one back. <strong>Download ROM</strong>
-      saves whatever is playing in the game screen as a cartridge.
+      builds the open program as it is now and saves it as a cartridge. You do not need to play it first.
+      If the program has a mistake, it says so and saves nothing.
     </p>
 
     <h3>What this compiler does not know</h3>

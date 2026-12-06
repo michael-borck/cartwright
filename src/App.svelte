@@ -68,6 +68,7 @@
   let helpSection = $state(linkedHelp ?? 'start');
   function showTab(id: Tab) {
     tab = id;
+    savedNote = '';
     remember(TAB_KEY, id);
   }
   function showHelp(section: string) {
@@ -101,16 +102,15 @@
     | { kind: 'building' }
     | { kind: 'running'; used: number; room: number; cartridge: number; outgrew: number }
     | { kind: 'rom'; name: string }
-    | { kind: 'code'; name: string }
+    | { kind: 'code'; name: string; cartridge: number }
     | { kind: 'tune'; what: string }
     | { kind: 'error'; message: string; details: string[]; help?: string };
   let status = $state<Status>({ kind: 'idle' });
-  let lastRom: Uint8Array | null = $state(null);
-  /** The file name Download ROM will offer, without its ending. */
-  let lastRomName = '';
+  /** A cartridge built for Download ROM, or why there is none. */
+  type Built = { ok: true; rom: Uint8Array; fileName: string } | { ok: false; message: string };
   // The Code tab is loaded when first opened, because the editor is large.
-  let codeTab = $state<{ run: () => Promise<void> }>();
-  let musicTab = $state<{ run: () => Promise<void> }>();
+  let codeTab = $state<{ run: () => Promise<void>; build: () => Promise<Built> }>();
+  let musicTab = $state<{ run: () => Promise<void>; build: () => Promise<Built> }>();
   // Only the desktop app can update itself; the web page is always current.
   const desktop = inDesktopApp();
   let updater = $state<{ checkNow: () => Promise<void> }>();
@@ -140,6 +140,7 @@
 
   /** The Play button: runs the open program on the Code tab, and the game everywhere else. */
   function pressPlay() {
+    savedNote = '';
     if (tab === 'code' && codeTab) return codeTab.run();
     if (tab === 'music' && musicTab) return musicTab.run();
     return play();
@@ -148,8 +149,6 @@
   /** Plays a tune, or one note, from the Music tab. */
   async function playTune(rom: Uint8Array, what: string, fileName: string) {
     clearTimeout(rebuildTimer);
-    lastRom = rom;
-    lastRomName = fileName;
     try {
       await tv.play(rom);
       status = { kind: 'tune', what };
@@ -176,11 +175,9 @@
   /** Plays a program written on the Code tab. */
   async function playCode(rom: Uint8Array, name: string, _result: CompileResult) {
     clearTimeout(rebuildTimer);
-    lastRom = rom;
-    lastRomName = name.replace(/\.[^.]+$/, '');
     try {
       await tv.play(rom);
-      status = { kind: 'code', name };
+      status = { kind: 'code', name, cartridge: rom.length };
     } catch (e) {
       status = { kind: 'error', message: `The emulator could not play ${name}. ${String((e as Error).message ?? e)}`, details: [] };
     }
@@ -202,8 +199,6 @@
       else status = { kind: 'error', message: result.message, details: result.errors };
       return;
     }
-    lastRom = result.rom;
-    lastRomName = project.name;
     try {
       await tv.play(result.rom);
       hasPlayed = true;
@@ -261,13 +256,54 @@
     }
   }
 
-  let fileNote = $state('');
-  async function download() {
-    if (!lastRom) return;
+  /** Builds the Sprites, Screen and Rules game as it is now, without playing it. */
+  async function buildGame(): Promise<Built> {
+    let source: string;
     try {
-      await saveFile(`${safeFileName(lastRomName, 'game')}.bin`, lastRom, { description: 'Atari 2600 cartridge', extensions: ['bin'] });
+      source = generate($state.snapshot(project)).source;
+    } catch (e) {
+      return { ok: false, message: String((e as Error).message ?? e) };
+    }
+    const result = await compileInWorker(source, 'bas', { grow: true });
+    if (result.ok) return { ok: true, rom: result.rom, fileName: safeFileName(project.name, 'game') };
+    return {
+      ok: false,
+      message: result.tooBig
+        ? 'This game is too big, even for an 8K cartridge, so there is nothing to save yet. Press Play to see what takes the room.'
+        : `The game could not be built, so there is nothing to save yet. ${result.message}`,
+    };
+  }
+
+  /** "a 4K" or "an 8K". */
+  const aSize = (bytes: number) => `${sizeName(bytes).startsWith('8') ? 'an' : 'a'} ${sizeName(bytes)}`;
+
+  /** What Download ROM builds on this tab, for its tooltip. */
+  const downloadWhat = $derived(
+    tab === 'code' ? 'the program open on the Code tab' : tab === 'music' ? 'the tune' : 'your game',
+  );
+
+  let fileNote = $state('');
+  /** Says what Download ROM just saved. */
+  let savedNote = $state('');
+  let saving = $state(false);
+  /** Download ROM: builds what this tab shows, as it is now, and saves it. Playing first is not needed. */
+  async function download() {
+    fileNote = '';
+    savedNote = '';
+    saving = true;
+    try {
+      const built = tab === 'code' && codeTab ? await codeTab.build() : tab === 'music' && musicTab ? await musicTab.build() : await buildGame();
+      if (!built.ok) {
+        fileNote = built.message;
+        return;
+      }
+      const name = `${built.fileName}.bin`;
+      const saved = await saveFile(name, built.rom, { description: 'Atari 2600 cartridge', extensions: ['bin'] });
+      if (saved) savedNote = `Built ${name}, ${aSize(built.rom.length)} cartridge (${built.rom.length.toLocaleString()} bytes). Open it in Stella or copy it to a flash cartridge.`;
     } catch (e) {
       fileNote = `The cartridge could not be saved. ${String((e as Error).message ?? e)}`;
+    } finally {
+      saving = false;
     }
   }
 
@@ -343,8 +379,13 @@
           ? 'Restart'
           : 'Play'}
     </button>
-    <button type="button" onclick={download} disabled={!lastRom} title="Save the cartridge file (.bin) for Stella or a real console">
-      Download ROM
+    <button
+      type="button"
+      onclick={download}
+      disabled={saving}
+      title="Build {downloadWhat} as it is now and save the cartridge file (.bin) for Stella or a real console"
+    >
+      {saving ? 'Building…' : 'Download ROM'}
     </button>
     <button type="button" class="quiet" onclick={saveProjectFile} title="Save the Sprites, Screen and Rules game as a file you can open again">Save project</button>
     <button type="button" class="quiet" onclick={openProjectFile}>Open project</button>
@@ -514,13 +555,13 @@
       {#if status.kind === 'building'}
         Building your cartridge…
       {:else if status.kind === 'running'}
-        <span>Running. Arrow keys move, Space is the fire button.</span>
+        <span>Running your game, built as {aSize(status.cartridge)} cartridge. Arrow keys move, Space is the fire button.</span>
       {:else if status.kind === 'tune'}
-        <span>Playing {status.what}. Download ROM saves it as a cartridge.</span>
+        <span>Playing {status.what}. Download ROM saves the whole tune as a cartridge.</span>
       {:else if status.kind === 'code'}
-        <span>Running {status.name}. Arrow keys move, Space is the fire button.</span>
+        <span>Running {status.name}, built as {aSize(status.cartridge)} cartridge. Arrow keys move, Space is the fire button.</span>
       {:else if status.kind === 'rom'}
-        <span>Playing {status.name}. Arrow keys move, Space is the fire button. Press Play to go back to your game.</span>
+        <span>Playing {status.name}. Arrow keys move, Space is the fire button. Press Play to go back to your game. Download ROM saves your game, not this one.</span>
       {:else if status.kind === 'error'}
         <strong class="error">{status.message}</strong>
         {#if status.details.length && status.help}
@@ -535,11 +576,12 @@
           <button type="button" class="more" onclick={() => showHelp(section)}>What can I do when a game will not fit?</button>
         {/if}
       {:else}
-        Nothing built yet.
+        Nothing playing. <strong>Play</strong> builds {downloadWhat} and runs it here. <strong>Download ROM</strong> builds it and saves the cartridge file.
       {/if}
     </div>
 
     {#if fileNote}<p class="notice error" role="alert">{fileNote}</p>{/if}
+    {#if savedNote}<p class="notice" role="status">{savedNote}</p>{/if}
 
     {#if tab === 'code'}
       <!-- The notes and meters below are about the Sprites, Screen and Rules game. -->
