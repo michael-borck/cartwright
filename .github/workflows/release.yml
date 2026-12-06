@@ -35,7 +35,7 @@ jobs:
         - **Windows**: `-setup.exe`
         - **Linux**: `.AppImage` or `.deb`
 
-        Or use it with nothing to install: https://michael-borck.github.io/cartwright/app/
+        Or use it with nothing to install: https://retroverse-studios.github.io/cartwright/app/
       updater: true
     secrets:
       APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}

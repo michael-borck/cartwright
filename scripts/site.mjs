@@ -24,7 +24,7 @@ cpSync(join(root, 'dist'), join(out, 'app'), { recursive: true, filter });
 cpSync(join(root, 'public', 'favicon.svg'), join(out, 'favicon.svg'));
 // The download buttons link straight to the installers of the newest release.
 // Asking GitHub here, once, means the page does not have to.
-const repo = process.env.GITHUB_REPOSITORY || 'michael-borck/cartwright';
+const repo = process.env.GITHUB_REPOSITORY || 'retroverse-studios/cartwright';
 const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
 let downloads = { version: null, files: {} };
 try {

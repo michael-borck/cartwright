@@ -665,7 +665,7 @@
       <dt>My game looks different in Stella</dt>
       <dd>
         Believe Stella. Then please
-        <a href="https://github.com/michael-borck/cartwright/issues" target="_blank" rel="noreferrer">report it</a>,
+        <a href="https://github.com/retroverse-studios/cartwright/issues" target="_blank" rel="noreferrer">report it</a>,
         because Cartwright's emulator should match.
       </dd>
     </dl>
@@ -688,7 +688,7 @@
     {/each}
     <p class="muted">
       Everyone whose work Cartwright builds on is listed in the
-      <a href="https://github.com/michael-borck/cartwright/blob/main/ACKNOWLEDGEMENTS.md" target="_blank" rel="noreferrer">credits and history</a>.
+      <a href="https://github.com/retroverse-studios/cartwright/blob/main/ACKNOWLEDGEMENTS.md" target="_blank" rel="noreferrer">credits and history</a>.
     </p>
   {/if}
 </div>

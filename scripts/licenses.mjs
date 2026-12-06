@@ -48,7 +48,7 @@ const sections = [...seen.entries()]
 const header = `Cartwright - licences of the software inside
 
 Cartwright itself is free software under the GNU General Public License,
-version 3. Source code: https://github.com/michael-borck/cartwright
+version 3. Source code: https://github.com/retroverse-studios/cartwright
 
 The batari-basic package contains batari Basic (compiler under the GPL v2,
 its 2600 assembly routines under CC0) and the DASM assembler (GPL v2),
