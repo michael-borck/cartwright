@@ -190,7 +190,7 @@ describe('a game that plays the tune', () => {
     project.song.channels[1] = { voice: 'buzzy', volume: 6, fade: false, notes: Array(16).fill({ audc: 1, audf: 15 }) };
     project.enemy.enabled = false;
     project.lives = 0;
-    project.rules = [{ id: 'zap', when: { type: 'fire', seconds: 1 }, then: [{ type: 'sound', points: 10, sound: 'beep' }] }];
+    project.rules = [{ id: 'zap', when: { type: 'fire', seconds: 1, score: 100, edge: 'top' as const }, then: [{ type: 'sound', points: 10, sound: 'beep' }] }];
     const result = build(generate(project).source, 'bas');
     if (!result.ok) throw new Error(result.errors.join('\n'));
     const game = await startHeadless(result.rom);

@@ -3,7 +3,7 @@
 Notes on things we discussed and decided to leave for later, with the reasons,
 so they can be picked up again without redoing the thinking.
 
-Last updated: 2026-12-09 (the roadmap after Stage 1).
+Last updated: 2026-12-09 (the roadmap after Stage 1; first batch of new rules).
 
 ## Direction (decided 28 November 2026)
 
@@ -68,6 +68,11 @@ from-scratch tutorial. In order from here:
    planned: when the score reaches a number, when a sprite touches a wall,
    when the player reaches a place; change speed, next screen, something
    to shoot.
+   **First batch done 2026-12-09:** when the score reaches a number, when
+   the player bumps into a wall, when the player reaches an edge; gain a
+   life, flash the screen; and each list offers only what the design can
+   use, with a note on any rule part that will not run. Still to come:
+   reaching a place, change speed, next screen, something to shoot.
    The line not to cross: no variables, no rules inside rules, no loops.
    A game that needs those has outgrown the cards, and the Code tab is the
    next step, starting from the batari Basic the cards made.

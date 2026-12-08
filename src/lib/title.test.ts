@@ -136,7 +136,7 @@ describe('a cartridge with a title screen', () => {
   it('keeps quiet when the sound is switched off', async () => {
     const p = titled((q) => {
       q.name = 'Quiet';
-      q.rules = [{ id: 'zap', when: { type: 'fire', seconds: 1 }, then: [{ ...newAction('sound'), sound: 'zap' }] }];
+      q.rules = [{ id: 'zap', when: { type: 'fire', seconds: 1, score: 100, edge: 'top' as const }, then: [{ ...newAction('sound'), sound: 'zap' }] }];
       q.lives = 0;
     });
     const loud = async (soundOff: boolean) => {
@@ -163,7 +163,7 @@ describe('a cartridge with a title screen', () => {
       q.name = 'Ends';
       q.lives = 0;
       q.enemy.behavior = 'still';
-      q.rules = [{ id: 'end', when: { type: 'timer', seconds: 1 }, then: [newAction('game-over')] }];
+      q.rules = [{ id: 'end', when: { type: 'timer', seconds: 1, score: 100, edge: 'top' as const }, then: [newAction('game-over')] }];
     });
     const game = await play(p);
     game.runFrames(20);

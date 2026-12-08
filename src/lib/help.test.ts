@@ -9,7 +9,7 @@ import { blankProject, defaultProject, newId, newRule, type Project, type Rule }
 
 const rule = (when: Rule['when']['type'], ...then: Rule['then'][number]['type'][]): Rule => ({
   id: newId(),
-  when: { type: when, seconds: 2 },
+  when: { type: when, seconds: 2, score: 100, edge: 'top' as const },
   then: then.map((type) => ({ type, points: 10, sound: 'beep' })),
 });
 

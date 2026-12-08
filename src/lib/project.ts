@@ -118,7 +118,8 @@ export interface Enemy {
   pace: Pace;
 }
 
-export type TriggerType = 'touch' | 'fire' | 'timer' | 'no-lives';
+export type TriggerType = 'touch' | 'fire' | 'timer' | 'no-lives' | 'score' | 'wall' | 'edge';
+export type Edge = 'top' | 'bottom' | 'left' | 'right';
 export type ActionType =
   | 'score'
   | 'lose-life'
@@ -126,7 +127,9 @@ export type ActionType =
   | 'enemy-home'
   | 'enemy-random'
   | 'sound'
-  | 'game-over';
+  | 'game-over'
+  | 'gain-life'
+  | 'flash';
 export type SoundName = 'beep' | 'coin' | 'zap' | 'boom';
 
 /** "When ..." Every field is always present so forms can bind to it. */
@@ -134,6 +137,10 @@ export interface Trigger {
   type: TriggerType;
   /** Only used by the timer trigger. */
   seconds: number;
+  /** Only used by the score trigger: the score that sets it off, once a game. */
+  score: number;
+  /** Only used by the edge trigger. */
+  edge: Edge;
 }
 
 /** "... then". Fields a given action doesn't use are ignored. */
@@ -283,13 +290,18 @@ export function defaultShare(): ShareInfo {
   };
 }
 
-export const TRIGGER_TYPES: TriggerType[] = ['touch', 'fire', 'timer', 'no-lives'];
+export const TRIGGER_TYPES: TriggerType[] = ['touch', 'fire', 'timer', 'score', 'wall', 'edge', 'no-lives'];
+export const EDGES: Edge[] = ['top', 'bottom', 'left', 'right'];
+/** Scores a "when the score reaches" rule can wait for. */
+export const SCORE_TARGETS = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000];
 export const ACTION_TYPES: ActionType[] = [
   'score',
   'lose-life',
   'player-home',
   'enemy-home',
   'enemy-random',
+  'gain-life',
+  'flash',
   'sound',
   'game-over',
 ];
@@ -306,7 +318,7 @@ export function newAction(type: ActionType = 'score'): Action {
 }
 
 export function newRule(type: TriggerType = 'touch'): Rule {
-  return { id: newId(), when: { type, seconds: 1 }, then: [newAction()] };
+  return { id: newId(), when: { type, seconds: 1, score: 100, edge: 'top' }, then: [newAction()] };
 }
 
 /** Rule text, shared by the editor and the generated code's comments. */
@@ -320,6 +332,12 @@ export function describeTrigger(trigger: Trigger, enemyName: string): string {
       return trigger.seconds === 1 ? 'every second' : `every ${trigger.seconds} seconds`;
     case 'no-lives':
       return 'there are no lives left';
+    case 'score':
+      return `the score reaches ${trigger.score}`;
+    case 'wall':
+      return 'the player bumps into a wall';
+    case 'edge':
+      return `the player reaches the ${trigger.edge} edge`;
   }
 }
 
@@ -339,6 +357,10 @@ export function describeAction(action: Action, enemyName: string): string {
       return `play the ${action.sound} sound`;
     case 'game-over':
       return 'end the game';
+    case 'gain-life':
+      return 'gain a life';
+    case 'flash':
+      return 'flash the screen';
   }
 }
 
@@ -412,7 +434,7 @@ X.XX.XX.`),
     rules: [
       {
         id: 'starter-caught',
-        when: { type: 'touch', seconds: 1 },
+        when: { type: 'touch', seconds: 1, score: 100, edge: 'top' },
         then: [
           { type: 'lose-life', points: 10, sound: 'beep' },
           { type: 'sound', points: 10, sound: 'boom' },
@@ -422,12 +444,12 @@ X.XX.XX.`),
       },
       {
         id: 'starter-survive',
-        when: { type: 'timer', seconds: 1 },
+        when: { type: 'timer', seconds: 1, score: 100, edge: 'top' },
         then: [{ type: 'score', points: 10, sound: 'beep' }],
       },
       {
         id: 'starter-over',
-        when: { type: 'no-lives', seconds: 1 },
+        when: { type: 'no-lives', seconds: 1, score: 100, edge: 'top' },
         then: [{ type: 'game-over', points: 10, sound: 'beep' }],
       },
     ],

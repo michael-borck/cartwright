@@ -8,6 +8,7 @@ import { isEmpty, songToBasicParts, type BasicMusic } from './music';
 import { basicHex } from './palette';
 import { LEFT_RIGHT_ARROWS, TEXT_HEIGHT, UP_DOWN_ARROWS, menuLines, textRows } from './title';
 import {
+  EDGES,
   MAX_LIVES,
   PLAYFIELD_HEIGHT,
   PLAYFIELD_WIDTH,
@@ -198,9 +199,21 @@ export function generate(project: Project): GeneratedCode {
       warnings.push('A rule waits for the lives to run out, but lives are set to 0.');
       continue;
     }
+    if (rule.when.type === 'wall' && !walls) {
+      warnings.push('A rule waits for the player to bump into a wall, but walls are not solid. Tick "Walls are solid" on the Screen tab.');
+      continue;
+    }
+    if (rule.when.type === 'score' && !project.rules.some((r) => r.then.some((a) => a.type === 'score'))) {
+      warnings.push(`A rule waits for the score to reach ${rule.when.score}, but no rule adds to the score.`);
+      continue;
+    }
     const actions = rule.then.filter((action) => {
       // Losing a life when there are none left would loop forever.
       if (rule.when.type === 'no-lives' && action.type === 'lose-life') return false;
+      if (action.type === 'gain-life' && startLives === 0) {
+        warnings.push('"Gain a life" was skipped because lives are set to 0.');
+        return false;
+      }
       if (action.type === 'lose-life' && startLives === 0) {
         warnings.push('"Lose a life" was skipped because lives are set to 0.');
         return false;
@@ -220,6 +233,12 @@ export function generate(project: Project): GeneratedCode {
   const fireRules = rules.filter((r) => r.when.type === 'fire');
   const timerRules = rules.filter((r) => r.when.type === 'timer');
   const noLivesRules = rules.filter((r) => r.when.type === 'no-lives');
+  const scoreRules = rules.filter((r) => r.when.type === 'score');
+  const wallRules = rules.filter((r) => r.when.type === 'wall');
+  const edgeRules = rules.filter((r) => r.when.type === 'edge');
+  /** The edges some rule waits for, each checked once a frame. */
+  const edges = EDGES.filter((e) => edgeRules.some((r) => r.when.edge === e));
+  const usesFlash = uses('flash');
   const usesScore = uses('score');
   const usesSound = uses('sound');
   const usesGameOver = uses('game-over');
@@ -261,6 +280,13 @@ export function generate(project: Project): GeneratedCode {
   if (fireRules.length) variable('firedown', '1 while the fire button is held.');
   if (timerRules.length) variable('ticks', 'Frames since the last full second.');
   const timerVars = timerRules.map((_, i) => variable(`timer${i + 1}`, i === 0 ? 'Seconds counted for each timer rule.' : ''));
+  const reachedVars = scoreRules.map((_, i) => variable(`reached${i + 1}`, i === 0 ? '1 once the score has reached the number in each score rule.' : ''));
+  if (wallRules.length) {
+    variable('bumped', '1 if a wall stopped the player this frame.');
+    variable('bumping', '1 while the player stays pushed against a wall.');
+  }
+  for (const [i, edge] of edges.entries()) variable(`at${edge}`, i === 0 ? '1 while the player is at that edge of the screen.' : '');
+  if (usesFlash) variable('flashleft', 'Frames of white flash still to show.');
   if (showLives) variable('livesleft', 'Lives remaining.');
   if (usesSound) variable('soundleft', 'Frames of sound still to play.');
   if (usesGameOver) {
@@ -343,6 +369,12 @@ export function generate(project: Project): GeneratedCode {
       }
       case 'game-over':
         say(' gameisover = 1 : overwait = 45');
+        break;
+      case 'gain-life':
+        say(` if livesleft < ${MAX_LIVES} then livesleft = livesleft + 1`);
+        break;
+      case 'flash':
+        say(' flashleft = 6');
         break;
     }
   };
@@ -643,6 +675,9 @@ export function generate(project: Project): GeneratedCode {
     say(' const pfscore = 1');
   }
   say();
+  if (scoreRules.length) {
+    dims.push(' rem The six-digit score, two digits in each byte.', ' dim scorehigh = score', ' dim scoremiddle = score+1', ' dim scorelow = score+2');
+  }
   if (fine && walls) dims.push(' rem The background bytes, read straight from the Superchip.', ' dim pfbytes = playfield');
   if (fine && title) dims.push(' rem The same bytes, for writing: a Superchip is written at a different address.', ' dim pfw = playfield-128');
   if (dims.length) {
@@ -698,6 +733,7 @@ export function generate(project: Project): GeneratedCode {
   say(' rem ---- Main loop: runs once per frame, 60 times a second ----');
   say('main');
   say(` COLUBK = ${basicHex(project.backgroundColor)}`);
+  if (usesFlash) say(' if flashleft > 0 then flashleft = flashleft - 1 : COLUBK = $0E');
   say(` COLUPF = ${basicHex(project.playfieldColor)}`);
   say(` COLUP0 = ${basicHex(player.sprite.color)}`);
   if (hasEnemy) say(` COLUP1 = ${basicHex(enemy.sprite.color)}`);
@@ -746,11 +782,12 @@ export function generate(project: Project): GeneratedCode {
 
   // ---- Player ----
   say(' rem ---- Joystick moves the player ----');
+  if (wallRules.length) say(' bumped = 0');
   for (const direction of ['left', 'right', 'up', 'down'] as const) {
     const done = label('joydone');
     say(` if !joy0${direction} then goto ${done}`);
     say(` if ${atEdge('player0', direction, playerSpeed, playerHeight)} then goto ${done}`);
-    emitStep('player0', direction, playerSpeed, playerHeight);
+    emitStep('player0', direction, playerSpeed, playerHeight, wallRules.length ? 'bumped = 1' : undefined);
     say(done);
   }
   say();
@@ -792,6 +829,47 @@ export function generate(project: Project): GeneratedCode {
     say(' firedown = 1');
     for (const rule of fireRules) emitRuleBody(rule);
     say('firedone');
+    say();
+  }
+  scoreRules.forEach((rule, i) => {
+    // The score is six digits kept as three bytes, two digits in each, so
+    // comparing byte by byte from the left compares the whole number.
+    const digits = String(clamp(rule.when.score, 1, 999999)).padStart(6, '0');
+    const [high, middle, low] = [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4, 6)];
+    const done = `scoredone${i + 1}`;
+    const hit = `scorehit${i + 1}`;
+    say(` rem Has the score reached ${rule.when.score}? Once a game.`);
+    say(` if ${reachedVars[i]} = 1 then goto ${done}`);
+    say(` if scorehigh > $${high} then goto ${hit}`);
+    say(` if scorehigh < $${high} then goto ${done}`);
+    say(` if scoremiddle > $${middle} then goto ${hit}`);
+    say(` if scoremiddle < $${middle} then goto ${done}`);
+    say(` if scorelow < $${low} then goto ${done}`);
+    say(hit);
+    say(` ${reachedVars[i]} = 1`);
+    emitRuleBody(rule);
+    say(done);
+    say();
+  });
+  if (wallRules.length) {
+    say(' rem Once for each bump: not again until the player moves off the wall.');
+    say(' if bumped = 0 then bumping = 0 : goto walldone');
+    say(' if bumping = 1 then goto walldone');
+    say(' bumping = 1');
+    for (const rule of wallRules) emitRuleBody(rule);
+    say('walldone');
+    say();
+  }
+  for (const edge of edges) {
+    const direction = ({ top: 'up', bottom: 'down', left: 'left', right: 'right' } as const)[edge];
+    say(` rem Once each time the player gets to the ${edge} edge.`);
+    say(` if ${atEdge('player0', direction, playerSpeed, playerHeight)} then goto edgehit${edge}`);
+    say(` at${edge} = 0 : goto edgedone${edge}`);
+    say(`edgehit${edge}`);
+    say(` if at${edge} = 1 then goto edgedone${edge}`);
+    say(` at${edge} = 1`);
+    for (const rule of edgeRules.filter((r) => r.when.edge === edge)) emitRuleBody(rule);
+    say(`edgedone${edge}`);
     say();
   }
   if (timerRules.length) {

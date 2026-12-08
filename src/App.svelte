@@ -555,7 +555,7 @@
             Play the tune from the Music tab
           </label>
         </div>
-        <RuleCards bind:rules={project.rules} enemyName={project.enemy.name} />
+        <RuleCards bind:rules={project.rules} enemyName={project.enemy.name} lives={project.lives} enemyOn={project.enemy.enabled} solidWalls={project.solidWalls} />
       </div>
     {/if}
   </section>

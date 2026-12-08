@@ -5,7 +5,7 @@
 // ACKNOWLEDGEMENTS.md. Numbers that the app also uses (lives, playfield size,
 // memory) are read from the code in Help.svelte, not typed here, so the help
 // cannot drift away from what the app does.
-import type { ActionType, Behavior, Pace, SoundName, TriggerType } from './project';
+import { MAX_LIVES, type ActionType, type Behavior, type Pace, type SoundName, type TriggerType } from './project';
 
 /** The tabs the walkthrough can send someone to. */
 export type GuideTab = 'sprites' | 'screen' | 'title' | 'rules' | 'music';
@@ -204,6 +204,21 @@ export const TRIGGER_HELP: Record<TriggerType, { name: string; detail: string }>
     detail:
       'Runs every so many seconds, from 1 to 60. The game counts 60 frames as one second. Each timer rule uses one more byte of memory.',
   },
+  score: {
+    name: 'The score reaches a number',
+    detail:
+      'Runs once a game, the first time the score reaches the number you choose, from 10 to 10,000. Good for a bonus, or for ending the game as a win. Each one uses a byte of memory.',
+  },
+  wall: {
+    name: 'The player bumps into a wall',
+    detail:
+      'Runs once each time the player walks into a wall, not again until the player moves away from it. Only works with "Walls are solid" ticked on the Screen tab. Uses two bytes of memory.',
+  },
+  edge: {
+    name: 'The player reaches an edge of the screen',
+    detail:
+      'Runs once when the player gets to the top, bottom, left or right edge. Pair it with "send the player back to the start" and a score for a game about crossing the screen.',
+  },
   'no-lives': {
     name: 'There are no lives left',
     detail: 'Runs when a "lose a life" step takes the last life. Most games put "end the game" here.',
@@ -232,6 +247,14 @@ export const ACTION_HELP: Record<ActionType, { name: string; detail: string }> =
     name: 'Move the second sprite to a random place',
     detail:
       'Cartwright picks 16 places that are clear of the walls, and the game chooses one of them. This is how a coin reappears somewhere new.',
+  },
+  'gain-life': {
+    name: 'Gain a life',
+    detail: `Adds a bar beside the score, up to ${MAX_LIVES}. Only offered when the game has lives.`,
+  },
+  flash: {
+    name: 'Flash the screen',
+    detail: 'Turns the background white for a tenth of a second, so the player notices something happened. Uses a byte of memory.',
   },
   sound: {
     name: 'Play a sound',

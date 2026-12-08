@@ -12,7 +12,7 @@ describe('how to play', () => {
     p.enemy.name = 'the Ghost';
     p.enemy.behavior = 'chase';
     p.lives = 3;
-    p.rules = [{ id: 'a', when: { type: 'touch', seconds: 1 }, then: [{ ...newAction('score'), points: 10 }, newAction('enemy-random')] }];
+    p.rules = [{ id: 'a', when: { type: 'touch', seconds: 1, score: 100, edge: 'top' as const }, then: [{ ...newAction('score'), points: 10 }, newAction('enemy-random')] }];
     const lines = howToPlay(p);
     expect(lines).toContain('The Ghost chases you.');
     expect(lines).toContain('You start with 3 lives.');

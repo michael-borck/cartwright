@@ -17,6 +17,9 @@ import {
   SPRITE_MAX_HEIGHT,
   SPRITE_WIDTH,
   TRIGGER_TYPES,
+  EDGES,
+  SCORE_TARGETS,
+  type Edge,
   defaultProject,
   newId,
   type Action,
@@ -62,6 +65,10 @@ export interface GameDesign {
     when: TriggerType;
     /** Only for the timer trigger. */
     everySeconds: number;
+    /** Only for the score trigger. */
+    scoreReaches: number;
+    /** Only for the edge trigger. */
+    edge: Edge;
     then: { do: ActionType; points: number; sound: SoundName }[];
   }[];
 }
@@ -119,6 +126,8 @@ export const DESIGN_SCHEMA = {
         properties: {
           when: { type: 'string', enum: TRIGGER_TYPES },
           everySeconds: { type: 'integer' },
+          scoreReaches: { type: 'integer' },
+          edge: { type: 'string', enum: EDGES },
           then: {
             type: 'array',
             items: {
@@ -133,7 +142,7 @@ export const DESIGN_SCHEMA = {
             },
           },
         },
-        required: ['when', 'everySeconds', 'then'],
+        required: ['when', 'everySeconds', 'scoreReaches', 'edge', 'then'],
         additionalProperties: false,
       },
     },
@@ -181,6 +190,8 @@ export function projectToDesign(project: Project): GameDesign {
     rules: project.rules.map((rule) => ({
       when: rule.when.type,
       everySeconds: rule.when.seconds,
+      scoreReaches: rule.when.score,
+      edge: rule.when.edge,
       then: rule.then.map((a) => ({ do: a.type, points: a.points, sound: a.sound })),
     })),
   };
@@ -339,7 +350,13 @@ export function designToProject(raw: unknown): DesignResult {
     if (then.length === 0) continue;
     rules.push({
       id: newId(),
-      when: { type: r.when as TriggerType, seconds: clamp(int(r.everySeconds, 1), 1, 60) },
+      when: {
+        type: r.when as TriggerType,
+        seconds: clamp(int(r.everySeconds, 1), 1, 60),
+        // The score targets on offer; pick the nearest.
+        score: SCORE_TARGETS.reduce((best, t) => (Math.abs(t - int(r.scoreReaches, 100)) < Math.abs(best - int(r.scoreReaches, 100)) ? t : best)),
+        edge: oneOf(r.edge, EDGES, 'top'),
+      },
       then,
     });
   }

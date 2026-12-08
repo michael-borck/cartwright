@@ -2,7 +2,9 @@
   // The game's rules as "When ... then ..." cards built from drop-downs.
   import {
     ACTION_TYPES,
+    EDGES,
     SCORE_STEPS,
+    SCORE_TARGETS,
     SOUND_NAMES,
     TRIGGER_TYPES,
     newAction,
@@ -15,8 +17,12 @@
   interface Props {
     rules: Rule[];
     enemyName: string;
+    /** What the rest of the design has, so each list offers only what can work. */
+    lives: number;
+    enemyOn: boolean;
+    solidWalls: boolean;
   }
-  let { rules = $bindable(), enemyName }: Props = $props();
+  let { rules = $bindable(), enemyName, lives, enemyOn, solidWalls }: Props = $props();
 
   const name = $derived(enemyName.trim() || 'the second sprite');
 
@@ -26,6 +32,9 @@
       fire: 'the fire button is pressed',
       timer: 'time passes',
       'no-lives': 'there are no lives left',
+      score: 'the score reaches',
+      wall: 'the player bumps into a wall',
+      edge: 'the player reaches the',
     })[type];
 
   const actionLabel = (type: ActionType): string =>
@@ -37,11 +46,34 @@
       'enemy-random': `move ${name} to a random place`,
       sound: 'play a sound',
       'game-over': 'end the game',
+      'gain-life': 'gain a life',
+      flash: 'flash the screen',
     })[type];
 
-  // "No lives left" can't lose another life.
-  const actionsFor = (rule: Rule) =>
-    ACTION_TYPES.filter((type) => !(rule.when.type === 'no-lives' && type === 'lose-life'));
+  const scores = $derived(rules.some((r) => r.then.some((a) => a.type === 'score')));
+
+  /** Why a "When" cannot work in this design yet, or null if it can. */
+  const triggerProblem = (type: TriggerType): string | null => {
+    if (type === 'touch' && !enemyOn) return `${name} is switched off on the Sprites tab`;
+    if (type === 'no-lives' && lives === 0) return 'the game has no lives (set them above the rules)';
+    if (type === 'wall' && !solidWalls) return 'walls are not solid (tick it on the Screen tab)';
+    if (type === 'score' && !scores) return 'no rule adds to the score yet';
+    return null;
+  };
+  /** Why a step cannot work in this rule, or null if it can. */
+  const actionProblem = (rule: Rule, type: ActionType): string | null => {
+    if ((type === 'lose-life' || type === 'gain-life') && lives === 0) return 'the game has no lives';
+    if (rule.when.type === 'no-lives' && type === 'lose-life') return 'there are none left to lose';
+    if ((type === 'enemy-home' || type === 'enemy-random') && !enemyOn) return `${name} is switched off`;
+    return null;
+  };
+  // Each list offers what works here, plus whatever the rule already has, so nothing disappears from under it.
+  const triggersFor = (rule: Rule) => TRIGGER_TYPES.filter((t) => t === rule.when.type || !triggerProblem(t));
+  const actionsFor = (rule: Rule, current: ActionType) => ACTION_TYPES.filter((t) => t === current || !actionProblem(rule, t));
+  const problemsIn = (rule: Rule): string[] => {
+    const found = [triggerProblem(rule.when.type), ...rule.then.map((a) => actionProblem(rule, a.type))].filter((p): p is string => !!p);
+    return [...new Set(found)];
+  };
 </script>
 
 <div class="cards">
@@ -50,10 +82,20 @@
       <div class="line">
         <span class="word">When</span>
         <select bind:value={rule.when.type} aria-label="When this happens">
-          {#each TRIGGER_TYPES as type}
+          {#each triggersFor(rule) as type}
             <option value={type}>{triggerLabel(type)}</option>
           {/each}
         </select>
+        {#if rule.when.type === 'score'}
+          <select bind:value={rule.when.score} aria-label="Score">
+            {#each SCORE_TARGETS as target}<option value={target}>{target}</option>{/each}
+          </select>
+          <span>(once a game)</span>
+        {:else if rule.when.type === 'edge'}
+          <select bind:value={rule.when.edge} aria-label="Which edge">
+            {#each EDGES as edge}<option value={edge}>{edge} edge</option>{/each}
+          </select>
+        {/if}
         {#if rule.when.type === 'timer'}
           <span>every</span>
           <input class="seconds" type="number" min="1" max="60" bind:value={rule.when.seconds} aria-label="Seconds" />
@@ -68,7 +110,7 @@
         <div class="line then">
           <span class="word">{a === 0 ? 'then' : 'and'}</span>
           <select bind:value={action.type} aria-label="Do this">
-            {#each actionsFor(rule) as type}
+            {#each actionsFor(rule, action.type) as type}
               <option value={type}>{actionLabel(type)}</option>
             {/each}
           </select>
@@ -91,6 +133,9 @@
         </div>
       {/each}
 
+      {#each problemsIn(rule) as problem}
+        <p class="problem">This part will not run: {problem}.</p>
+      {/each}
       <button type="button" class="quiet small add" onclick={() => rule.then.push(newAction('sound'))}>+ and…</button>
     </article>
   {:else}
@@ -150,6 +195,13 @@
   }
   select {
     max-width: 100%;
+  }
+  .problem {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-muted);
+    border-left: 3px solid var(--accent);
+    padding-left: 8px;
   }
   .empty {
     color: var(--text-muted);
