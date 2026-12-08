@@ -3,7 +3,7 @@
   import { AiError, designGame, isReady, loadSettings, saveSettings } from '../lib/ai';
   import { ANTHROPIC_MODELS } from '../lib/ai/models';
   import { OPENAI_PRESETS, listModels } from '../lib/ai/openai-compatible';
-  import type { Project } from '../lib/project';
+  import { changeDetail, type Project } from '../lib/project';
 
   interface Props {
     project: Project;
@@ -42,7 +42,10 @@
       );
       previous = current;
       // The model does not write music, so the tune stays as it was.
-      project = { ...answer.project, song: current.song, playSong: current.playSong, title: current.title };
+      project = changeDetail(
+        { ...answer.project, song: current.song, playSong: current.playSong, title: changeDetail(current, 'standard').title },
+        current.detail,
+      );
       result = { explanation: answer.explanation, notes: answer.notes };
     } catch (e) {
       error = e instanceof AiError ? e.message : `Something went wrong: ${(e as Error).message ?? e}`;

@@ -12,6 +12,7 @@ import {
   PLAYFIELD_WIDTH,
   SPRITE_WIDTH,
   describeAction,
+  geometry,
   describeTrigger,
   type Action,
   type Project,
@@ -27,17 +28,28 @@ export const Y_MAX = 88;
 
 /** batari Basic's standard kernel leaves 26 one-byte variables (a-z) for the game. */
 export const VARIABLES_TOTAL = 26;
+/** A Superchip holds the background, which frees 48 more (var0 to var47). */
+export const SUPERCHIP_VARIABLES = 48;
+
+/** The lowest a sprite can go: the bottom of the background's last row. */
+export function yMaxFor(detail: Project['detail'] = 'standard'): number {
+  const g = geometry(detail);
+  return g.rows * g.unit;
+}
 
 export type Direction = 'left' | 'right' | 'up' | 'down';
 
-/** Where a sprite's top-left corner sits when placed on playfield block (col, row). */
-export function positionForCell(col: number, row: number, height: number) {
-  return { x: 17 + col * 4, y: row * 8 + height };
+/**
+ * Where a sprite's top-left corner sits when placed on playfield block (col, row).
+ * `unit` is how many units tall a row is: 8 on the standard background, 4 on the fine one.
+ */
+export function positionForCell(col: number, row: number, height: number, unit = 8) {
+  return { x: 17 + col * 4, y: row * unit + height };
 }
 
 /** The reverse: which block a sprite's top-left corner is in (may be fractional). */
-export function cellForPosition(x: number, y: number, height: number) {
-  return { col: (x - 17) / 4, row: (y - height) / 8 };
+export function cellForPosition(x: number, y: number, height: number, unit = 8) {
+  return { col: (x - 17) / 4, row: (y - height) / unit };
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(v)));
@@ -56,15 +68,15 @@ export function spriteHeight(rows: boolean[][]): number {
 
 /**
  * Would a sprite at (x, y) overlap a playfield block? Mirrors the wall check
- * in the generated code: blocks are 4 pixels wide and 8 units tall.
+ * in the generated code: blocks are 4 pixels wide and `unit` units tall.
  */
-export function spriteHitsWall(playfield: boolean[][], x: number, y: number, height: number): boolean {
+export function spriteHitsWall(playfield: boolean[][], x: number, y: number, height: number, unit = 8): boolean {
   if (x < 10) return false;
   const colFirst = x > 16 ? Math.floor((x - 17) / 4) : 0;
   if (colFirst > PLAYFIELD_WIDTH - 1) return false;
   const colLast = Math.min(PLAYFIELD_WIDTH - 1, Math.floor((x - 10) / 4));
-  const rowFirst = Math.max(0, Math.floor((y - height) / 8));
-  const rowLast = Math.min(PLAYFIELD_HEIGHT - 1, Math.floor((y - 1) / 8));
+  const rowFirst = Math.max(0, Math.floor((y - height) / unit));
+  const rowLast = Math.min(Math.max(PLAYFIELD_HEIGHT, playfield.length) - 1, Math.floor((y - 1) / unit));
   for (let r = rowFirst; r <= rowLast; r++) {
     for (let c = colFirst; c <= colLast; c++) {
       if (playfield[r]?.[c]) return true;
@@ -74,12 +86,12 @@ export function spriteHitsWall(playfield: boolean[][], x: number, y: number, hei
 }
 
 /** Sixteen places a sprite can appear without touching a wall, spread over the screen. */
-export function spawnPoints(playfield: boolean[][], height: number, fallback: { x: number; y: number }) {
+export function spawnPoints(playfield: boolean[][], height: number, fallback: { x: number; y: number }, unit = 8, yMax = Y_MAX) {
   const free: { x: number; y: number }[] = [];
-  for (let y = height; y <= Y_MAX; y += 4) {
+  for (let y = height; y <= yMax; y += 4) {
     for (let col = 0; col < PLAYFIELD_WIDTH - 1; col++) {
       const x = 17 + col * 4;
-      if (!spriteHitsWall(playfield, x, y, height)) free.push({ x, y });
+      if (!spriteHitsWall(playfield, x, y, height, unit)) free.push({ x, y });
     }
   }
   if (free.length === 0) return Array.from({ length: 16 }, () => fallback);
@@ -94,6 +106,20 @@ export function spawnPoints(playfield: boolean[][], height: number, fallback: { 
 /** Every pace the second sprite can have, slowest first. Easy and Hard use the ends. */
 type MovePace = 'crawl' | Pace | 'dash';
 const PACE_LADDER: MovePace[] = ['crawl', 'slow', 'medium', 'fast', 'dash'];
+
+/** The bit for each of the 32 columns within its byte of batari Basic's background. */
+const COLBIT = (() => {
+  const bits = [0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01];
+  const order = [...bits, ...[...bits].reverse()];
+  return [...order, ...order];
+})();
+
+/** A picture as the bytes batari Basic keeps for it: four a row. */
+function backgroundBytes(rows: boolean[][]): number[] {
+  return rows.flatMap((row) =>
+    [0, 1, 2, 3].map((k) => row.slice(k * 8, k * 8 + 8).reduce((v, on, i) => (on ? v | COLBIT[k * 8 + i] : v), 0)),
+  );
+}
 
 /** AUDC (tone type), AUDF (pitch) and length in frames for each sound. */
 const SOUNDS: Record<SoundName, { tone: number; pitch: number; frames: number }> = {
@@ -111,28 +137,38 @@ export interface GeneratedCode {
   /** Sprite heights after trimming empty rows from the bottom. */
   spriteHeight: number;
   enemyHeight: number;
-  /** How many of batari Basic's 26 game variables the project uses. */
+  /** How many game variables the project uses. */
   variablesUsed: number;
+  /** How many there are: 26, or 74 with a Superchip. */
+  variablesTotal: number;
   /** Things that will not work as the person probably expects. */
   warnings: string[];
 }
 
 export class TooManyVariablesError extends Error {
-  constructor() {
-    super(`This game needs more than ${VARIABLES_TOTAL} variables. Remove a timer rule to free some.`);
+  constructor(total = VARIABLES_TOTAL) {
+    super(
+      `This game needs more than ${total} variables. Remove a timer rule to free some${total === VARIABLES_TOTAL ? ', or choose the fine background on the Screen tab, which brings 48 more' : ''}.`,
+    );
   }
 }
 
 export function generate(project: Project): GeneratedCode {
   const { player, enemy } = project;
   const warnings: string[] = [];
+  const fine = project.detail === 'fine';
+  const grid = geometry(project.detail);
+  const yMax = yMaxFor(project.detail);
+  const variablesTotal = VARIABLES_TOTAL + (fine ? SUPERCHIP_VARIABLES : 0);
+  /** The 26 letters first, then the Superchip's var0 to var47. */
+  const storage = (i: number) => (i < VARIABLES_TOTAL ? String.fromCharCode(97 + i) : `var${i - VARIABLES_TOTAL}`);
 
   const playerRows = trimmedSpriteRows(player.sprite.rows);
   const playerHeight = playerRows.length;
   const playerSpeed = clamp(player.speed, 1, 4);
   const playerStart = {
     x: clamp(player.startX, X_MIN, X_MAX),
-    y: clamp(player.startY, playerHeight, Y_MAX),
+    y: clamp(player.startY, playerHeight, yMax),
   };
 
   const hasEnemy = enemy.enabled;
@@ -140,7 +176,7 @@ export function generate(project: Project): GeneratedCode {
   const enemyHeight = enemyRows.length;
   const enemyStart = {
     x: clamp(enemy.startX, X_MIN, X_MAX),
-    y: clamp(enemy.startY, enemyHeight, Y_MAX),
+    y: clamp(enemy.startY, enemyHeight, yMax),
   };
   // Names end up in comments in the generated code, so keep them to plain characters.
   const plain = (text: string) => text.replace(/[^A-Za-z0-9 _-]/g, '').trim();
@@ -199,8 +235,8 @@ export function generate(project: Project): GeneratedCode {
   const names: string[] = [];
   const dims: string[] = [];
   const variable = (name: string, what = ''): string => {
-    if (names.length >= VARIABLES_TOTAL) throw new TooManyVariablesError();
-    const letter = String.fromCharCode(97 + names.length);
+    if (names.length >= variablesTotal) throw new TooManyVariablesError(variablesTotal);
+    const letter = storage(names.length);
     if (what) dims.push(` rem ${what}`);
     dims.push(` dim ${name} = ${letter}`);
     names.push(name);
@@ -263,7 +299,7 @@ export function generate(project: Project): GeneratedCode {
       const host = lendable.shift();
       if (!host) return variable(name, what);
       dims.push(` rem ${what} Shares a byte with ${host}, which the title screen does not use.`);
-      dims.push(` dim ${name} = ${String.fromCharCode(97 + names.indexOf(host))}`);
+      dims.push(` dim ${name} = ${storage(names.indexOf(host))}`);
       return name;
     };
     if (menu.length > 1) menuVariable('menuline', 'Which line of the title screen menu is showing.');
@@ -325,7 +361,7 @@ export function generate(project: Project): GeneratedCode {
       case 'up':
         return `${sprite}y < ${height + step}`;
       case 'down':
-        return `${sprite}y > ${Y_MAX - step}`;
+        return `${sprite}y > ${yMax - step}`;
     }
   };
   /** Take the step unless a wall is in the way; `onBlocked` runs if one is. */
@@ -394,6 +430,29 @@ export function generate(project: Project): GeneratedCode {
   };
 
   /**
+   * A subroutine that puts a whole picture into the fine background. The
+   * Superchip holds 124 bytes of it, too many to copy in one frame, so it goes
+   * in quarters with a frame drawn after each.
+   */
+  const emitCopy = (name: string, table: string, bytes: number[]) => {
+    say(` rem Put up a whole picture, a quarter each frame.`);
+    say(name);
+    for (let start = 0; start < bytes.length; start += 32) {
+      const end = Math.min(bytes.length, start + 32) - 1;
+      say(` for temp1 = ${start} to ${end}`);
+      say(` temp2 = ${table}[temp1]`);
+      say(' pfw[temp1] = temp2');
+      say(' next');
+      if (end < bytes.length - 1) say(' drawscreen');
+    }
+    say(' return');
+    say(` data ${table}`);
+    for (let i = 0; i < bytes.length; i += 16) say(' ' + bytes.slice(i, i + 16).join(', '));
+    say('end');
+    say();
+  };
+
+  /**
    * The title screen: a picture over a one-line menu. Up and down (or Select)
    * change the line, left and right change its setting, fire (or Reset) starts.
    * The game's own background goes in when the game starts.
@@ -402,9 +461,9 @@ export function generate(project: Project): GeneratedCode {
     if (!title) return;
     const fg = basicHex(title.color);
     const bg = basicHex(title.backgroundColor);
-    const textTop = PLAYFIELD_HEIGHT - TEXT_HEIGHT;
+    const textTop = grid.rows - TEXT_HEIGHT;
     // Arrows sit in the margins either side of the blocks, level with the words.
-    const arrowsY = (height: number) => textTop * 8 + Math.floor((TEXT_HEIGHT * 8 - height) / 2) + height;
+    const arrowsY = (height: number) => textTop * grid.unit + Math.max(0, Math.floor((TEXT_HEIGHT * grid.unit - height) / 2)) + height;
     const blank = picture(['........']);
     say(' rem ---- Title screen ----');
     for (const line of menu) if (line.variable && line.start) say(` ${line.variable} = ${line.start}`);
@@ -418,6 +477,10 @@ export function generate(project: Project): GeneratedCode {
     }
     if (menu.length > 1) say(' menuline = 0');
     say(' menuheld = 1');
+    if (fine) {
+      say(` COLUBK = ${bg} : COLUPF = ${fg}`);
+      say(' gosub drawtitle');
+    }
     say(' gosub showmenu');
     say(` player0x = 5 : player0y = ${arrowsY(menu.length > 1 ? UP_DOWN_ARROWS.length : 1)}`);
     say(` player1x = 146 : player1y = ${arrowsY(LEFT_RIGHT_ARROWS.length)}`);
@@ -482,7 +545,8 @@ export function generate(project: Project): GeneratedCode {
     say();
     say(' rem ---- Leave the title screen and put up the game background ----');
     say('startgame');
-    emitPlayfield(project.playfield);
+    if (fine) say(' gosub drawgame');
+    else emitPlayfield(project.playfield);
     say();
 
     // The menu pictures, one for each line and setting, in a subroutine so the
@@ -496,6 +560,9 @@ export function generate(project: Project): GeneratedCode {
           if (i > 0) say(` if menuline = ${i} then goto menu${i}`);
         });
       }
+      const blankRow = Array<boolean>(PLAYFIELD_WIDTH).fill(false);
+      /** All the menu's words, 20 bytes each, for the fine background. */
+      const wordBytes: number[] = [];
       menu.forEach((line, i) => {
         say(`menu${i}`);
         emitSprite('player1', line.variable ? picture(LEFT_RIGHT_ARROWS) : blank);
@@ -505,11 +572,35 @@ export function generate(project: Project): GeneratedCode {
           if (line.variable && j < line.values.length - 1) say(` if ${line.variable} <> ${j} then goto menu${i}value${j + 1}`);
           say(` rem ${value}`);
           const words = textRows(value) ?? [];
-          emitPlayfield([...title.picture.slice(0, textTop - 1), Array<boolean>(PLAYFIELD_WIDTH).fill(false), ...words]);
-          say(' return');
+          if (fine) {
+            // Only the rows of words change, so only they are written: copying
+            // the whole background would take longer than a frame allows.
+            say(` temp4 = ${wordBytes.length} : goto menuwords`);
+            wordBytes.push(...backgroundBytes(words));
+          } else {
+            emitPlayfield([...title.picture.slice(0, textTop - 1), blankRow, ...words]);
+            say(' return');
+          }
         });
       });
       say();
+      if (fine) {
+        say(' rem Copy one line of words into the bottom rows of the background.');
+        say('menuwords');
+        // The loop counter is the place to write: temp5 does not survive the loop.
+        say(` for temp1 = ${textTop * 4} to ${textTop * 4 + TEXT_HEIGHT * 4 - 1}`);
+        say(' temp2 = menutext[temp4]');
+        say(' pfw[temp1] = temp2');
+        say(' temp4 = temp4 + 1');
+        say(' next');
+        say(' return');
+        say(' data menutext');
+        for (let i = 0; i < wordBytes.length; i += 20) say(' ' + wordBytes.slice(i, i + 20).join(', '));
+        say('end');
+        say();
+        emitCopy('drawtitle', 'titlepicture', backgroundBytes([...title.picture.slice(0, textTop - 1), blankRow]));
+        emitCopy('drawgame', 'gamepicture', backgroundBytes(project.playfield.slice(0, grid.rows)));
+      }
       if (music) {
         say(' rem ---- The tune, from the game or the title screen ----');
         say('playtune');
@@ -531,6 +622,12 @@ export function generate(project: Project): GeneratedCode {
   say(` rem Generated by Cartwright from "${plain(project.name) || 'a game'}".`);
   say(' rem Changes made here are replaced the next time you press Play.');
   say();
+  if (fine) {
+    say(` rem The fine background: ${grid.pfres} rows (${grid.rows} show) kept in a Superchip, the memory chip`);
+    say(' rem on an 8K cartridge. It also frees var0 to var47 for the game.');
+    say(' set romsize 8kSC');
+    say(` const pfres = ${grid.pfres}`);
+  }
   say(' rem Draw the background without a gap between rows (uses up missile 0).');
   say(' set kernel_options no_blank_lines');
   if (showLives) {
@@ -538,6 +635,8 @@ export function generate(project: Project): GeneratedCode {
     say(' const pfscore = 1');
   }
   say();
+  if (fine && walls) dims.push(' rem The background bytes, read straight from the Superchip.', ' dim pfbytes = playfield');
+  if (fine && title) dims.push(' rem The same bytes, for writing: a Superchip is written at a different address.', ' dim pfw = playfield-128');
   if (dims.length) {
     say(" rem ---- Names for the game's variables ----");
     for (const d of dims) say(d);
@@ -545,7 +644,7 @@ export function generate(project: Project): GeneratedCode {
   }
   const emitPlayfield = (rows: boolean[][]) => {
     say(' playfield:');
-    for (let r = 0; r < PLAYFIELD_HEIGHT; r++) {
+    for (let r = 0; r < grid.rows; r++) {
       const row = rows[r] ?? [];
       let text = '';
       for (let c = 0; c < PLAYFIELD_WIDTH; c++) text += row[c] ? 'X' : '.';
@@ -720,7 +819,7 @@ export function generate(project: Project): GeneratedCode {
   }
   if (walls) {
     say(' rem ---- Is there a wall where the sprite wants to go? ----');
-    say(' rem Each playfield block is 4 pixels wide and 8 units tall. A sprite only');
+    say(` rem Each playfield block is 4 pixels wide and ${grid.unit} units tall. A sprite only`);
     say(' rem ever enters one new column or row per step, so only that edge is checked.');
     const narrow: Record<Direction, string> = {
       left: 'collast = colfirst',
@@ -737,8 +836,20 @@ export function generate(project: Project): GeneratedCode {
     }
     say('wallscan');
     say(' for scanrow = rowfirst to rowlast');
-    say(' for scancol = colfirst to collast');
-    say(' if pfread(scancol, scanrow) then blocked = 1');
+    if (fine) {
+      // pfread is slow on a bank-switched cartridge, and a sprite crosses up to six
+      // fine rows, so read the background's bytes in the Superchip directly:
+      // four bytes a row, eight blocks a byte, and colbit says which bit.
+      say(' temp3 = scanrow * 4');
+      say(' for scancol = colfirst to collast');
+      say(' temp4 = scancol / 8 : temp4 = temp4 + temp3');
+      say(' temp5 = colbit[scancol]');
+      say(' temp5 = temp5 & pfbytes[temp4]');
+      say(' if temp5 then blocked = 1 : return');
+    } else {
+      say(' for scancol = colfirst to collast');
+      say(' if pfread(scancol, scanrow) then blocked = 1');
+    }
     say(' next');
     say(' next');
     say(' return');
@@ -752,11 +863,32 @@ export function generate(project: Project): GeneratedCode {
     say(` if colfirst > ${PLAYFIELD_WIDTH - 1} then return`);
     say(' collast = wantx - 10 : collast = collast / 4');
     say(` if collast > ${PLAYFIELD_WIDTH - 1} then collast = ${PLAYFIELD_WIDTH - 1}`);
-    say(' rowfirst = wanty - sprheight : rowfirst = rowfirst / 8');
-    say(' rowlast = wanty - 1 : rowlast = rowlast / 8');
-    say(` if rowlast > ${PLAYFIELD_HEIGHT - 1} then rowlast = ${PLAYFIELD_HEIGHT - 1}`);
+    if (grid.unit === 8) {
+      say(' rowfirst = wanty - sprheight : rowfirst = rowfirst / 8');
+      say(' rowlast = wanty - 1 : rowlast = rowlast / 8');
+    } else {
+      // Dividing by a number that is not a power of two is slow on the 6507, so look it up.
+      say(' rowfirst = wanty - sprheight : rowfirst = rowof[rowfirst]');
+      say(' rowlast = wanty - 1 : rowlast = rowof[rowlast]');
+    }
+    say(` if rowlast > ${grid.rows - 1} then rowlast = ${grid.rows - 1}`);
     say(' blocked = 0');
     say(' return');
+    say();
+  }
+  if (walls && fine) {
+    say(' rem The bit for each column within its byte of the background.');
+    say(' data colbit');
+    say(' ' + COLBIT.join(', '));
+    say('end');
+    say();
+  }
+  if (walls && grid.unit !== 8) {
+    say(` rem Which row of blocks each height is in: the height divided by ${grid.unit}.`);
+    say(' data rowof');
+    const heights = Array.from({ length: yMax + 1 }, (_, y) => Math.floor(y / grid.unit));
+    for (let i = 0; i < heights.length; i += 16) say(' ' + heights.slice(i, i + 16).join(', '));
+    say('end');
     say();
   }
   if (showLives) {
@@ -772,7 +904,7 @@ export function generate(project: Project): GeneratedCode {
     say();
   }
   if (usesRandom) {
-    const points = spawnPoints(project.playfield, enemyHeight, enemyStart);
+    const points = spawnPoints(project.playfield, enemyHeight, enemyStart, grid.unit, yMax);
     say(` rem Sixteen places ${enemyName} can appear without landing in a wall.`);
     say(' data spawnx');
     say(' ' + points.map((p) => p.x).join(', '));
@@ -788,6 +920,7 @@ export function generate(project: Project): GeneratedCode {
     spriteHeight: playerHeight,
     enemyHeight,
     variablesUsed: names.length,
+    variablesTotal,
     warnings: [...new Set(warnings)],
   };
 }

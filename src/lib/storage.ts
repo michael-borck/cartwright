@@ -4,13 +4,15 @@
 import {
   ACTION_TYPES,
   MAX_LIVES,
-  PLAYFIELD_HEIGHT,
   PLAYFIELD_WIDTH,
   SOUND_NAMES,
   SPRITE_MAX_HEIGHT,
   SPRITE_WIDTH,
-  TITLE_PICTURE_HEIGHT,
+  DETAILS,
   TRIGGER_TYPES,
+  geometry,
+  titlePictureHeight,
+  type Detail,
   defaultProject,
   defaultTitle,
   type TitleScreen,
@@ -59,14 +61,14 @@ function fitRules(input: unknown): Rule[] | null {
 }
 
 /** A title screen from a file, or the default (switched off) if it has none. */
-function fitTitle(input: unknown): TitleScreen {
+function fitTitle(input: unknown, detail: Detail): TitleScreen {
   const base = defaultTitle();
   if (!input || typeof input !== 'object') return base;
   const t = input as Partial<TitleScreen>;
   const flag = (value: unknown, fallback: boolean) => (typeof value === 'boolean' ? value : fallback);
   return {
     enabled: flag(t.enabled, base.enabled),
-    picture: fitRows(t.picture, PLAYFIELD_WIDTH, TITLE_PICTURE_HEIGHT),
+    picture: fitRows(t.picture, PLAYFIELD_WIDTH, titlePictureHeight(detail)),
     color: num(t.color, base.color),
     backgroundColor: num(t.backgroundColor, base.backgroundColor),
     difficulty: flag(t.difficulty, base.difficulty),
@@ -88,7 +90,8 @@ export function normalize(input: Partial<Project> | null | undefined): Project {
   p.player.sprite = { ...base.player.sprite, ...(p.player.sprite ?? {}) };
   p.enemy = { ...base.enemy, ...(p.enemy ?? {}) };
   p.enemy.sprite = { ...base.enemy.sprite, ...(p.enemy.sprite ?? {}) };
-  p.playfield = fitRows(p.playfield, PLAYFIELD_WIDTH, PLAYFIELD_HEIGHT);
+  p.detail = DETAILS.includes(p.detail) ? p.detail : 'standard';
+  p.playfield = fitRows(p.playfield, PLAYFIELD_WIDTH, geometry(p.detail).rows);
   p.player.sprite.rows = fitRows(p.player.sprite.rows, SPRITE_WIDTH, SPRITE_MAX_HEIGHT);
   p.enemy.sprite.rows = fitRows(p.enemy.sprite.rows, SPRITE_WIDTH, SPRITE_MAX_HEIGHT);
   p.lives = Math.min(MAX_LIVES, Math.max(0, Math.round(num(p.lives, base.lives))));
@@ -96,7 +99,7 @@ export function normalize(input: Partial<Project> | null | undefined): Project {
   // Projects saved before the Music tab have no tune; they get the starter one, switched off.
   p.song = normalizeSong(input?.song);
   p.playSong = input?.playSong === true;
-  p.title = fitTitle(input?.title);
+  p.title = fitTitle(input?.title, p.detail);
   if (old) {
     p.enemy.enabled = false;
     p.rules = [];

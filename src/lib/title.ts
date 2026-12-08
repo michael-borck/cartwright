@@ -1,7 +1,7 @@
 // The title screen: a picture over a one-line menu, both drawn in background
 // blocks. Letters are 3 blocks wide (I is 1) and 5 tall, so a line of text
 // fills the bottom 5 rows of the screen and up to 32 blocks across.
-import { PLAYFIELD_WIDTH, TITLE_PICTURE_HEIGHT } from './project';
+import { PLAYFIELD_WIDTH, titlePictureHeight, type Detail } from './project';
 
 /** Rows a line of text takes. */
 export const TEXT_HEIGHT = 5;
@@ -79,8 +79,9 @@ export function textRows(text: string, width = PLAYFIELD_WIDTH): boolean[][] | n
 }
 
 /** The picture for a name: the name in letters if it fits, else as much as fits. */
-export function namePicture(name: string): { rows: boolean[][]; cut: boolean } {
-  const blank = Array.from({ length: TITLE_PICTURE_HEIGHT }, () => Array<boolean>(PLAYFIELD_WIDTH).fill(false));
+export function namePicture(name: string, detail: Detail = 'standard'): { rows: boolean[][]; cut: boolean } {
+  const height = titlePictureHeight(detail);
+  const blank = Array.from({ length: height }, () => Array<boolean>(PLAYFIELD_WIDTH).fill(false));
   let text = writable(name);
   let cut = false;
   while (text && textWidth(text) > PLAYFIELD_WIDTH) {
@@ -90,9 +91,9 @@ export function namePicture(name: string): { rows: boolean[][]; cut: boolean } {
   const letters = textRows(text);
   if (!letters) return { rows: blank, cut: true };
   // Letters are 5 rows; the picture may be taller, so put them in the middle.
-  const top = Math.max(0, Math.floor((TITLE_PICTURE_HEIGHT - TEXT_HEIGHT) / 2));
+  const top = Math.max(0, Math.floor((height - TEXT_HEIGHT) / 2));
   letters.forEach((row, r) => {
-    if (top + r < TITLE_PICTURE_HEIGHT) blank[top + r] = row;
+    if (top + r < height) blank[top + r] = row;
   });
   return { rows: blank, cut };
 }
