@@ -161,6 +161,7 @@ export interface HelpSection {
 export const HELP_SECTIONS: HelpSection[] = [
   { id: 'start', label: 'Start here' },
   { id: 'tabs', label: 'What each part does' },
+  { id: 'limits', label: 'What it cannot do yet' },
   { id: 'music', label: 'Making music' },
   { id: 'code', label: 'Writing code' },
   { id: 'machine', label: 'Why the 2600 is like this' },
