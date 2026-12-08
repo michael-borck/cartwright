@@ -95,6 +95,9 @@ function ruleSentence(rule: Rule, other: string): string {
     fire: 'When you press fire',
     timer: rule.when.seconds === 1 ? 'Every second' : `Every ${rule.when.seconds} seconds`,
     'no-lives': 'When your lives run out',
+    score: `When your score reaches ${rule.when.score}`,
+    wall: 'When you bump into a wall',
+    edge: `When you reach the ${rule.when.edge} of the screen`,
   }[rule.when.type];
   const what = (a: Action) =>
     ({
@@ -105,6 +108,8 @@ function ruleSentence(rule: Rule, other: string): string {
       'enemy-random': `${other} jumps somewhere new`,
       sound: '',
       'game-over': 'the game ends',
+      'gain-life': 'you gain a life',
+      flash: '',
     })[a.type];
   // Sounds are part of the fun, not the rules, so they are left out.
   const parts = rule.then.map(what).filter(Boolean);

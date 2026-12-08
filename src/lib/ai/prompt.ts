@@ -1,7 +1,7 @@
 // What the AI model is told. It describes a game as data (see ../design.ts);
 // it never writes code, so whatever it returns can be checked before use.
 import { DESIGN_SCHEMA, projectToDesign, type GameDesign } from '../design';
-import { defaultProject, MAX_LIVES, SCORE_STEPS } from '../project';
+import { defaultProject, MAX_LIVES, SCORE_STEPS, SCORE_TARGETS } from '../project';
 
 export interface DesignRequest {
   /** What the person asked for, in their own words. */
@@ -41,11 +41,14 @@ SCORE AND LIVES
 - "lives": 0 to ${MAX_LIVES}. 0 means the game has no lives.
 
 RULES
-Each rule is {"when": ..., "everySeconds": n, "then": [steps]}. Use up to 8 rules.
+Each rule is {"when": ..., "everySeconds": n, "scoreReaches": n, "edge": ..., "then": [steps]}. Use up to 8 rules.
 "when" is one of:
 - "touch": the player touches the second sprite (counts once per touch).
 - "fire": the fire button is pressed.
 - "timer": every "everySeconds" seconds (1-60). Set "everySeconds" to 1 for the other triggers.
+- "score": once a game, when the score first reaches "scoreReaches", one of ${SCORE_TARGETS.join(', ')}. Set "scoreReaches" to 100 for the other triggers.
+- "wall": the player bumps into a wall (only when "solidWalls" is true; counts once per bump).
+- "edge": the player reaches the "edge" of the screen: "top", "bottom", "left" or "right". Set "edge" to "top" for the other triggers.
 - "no-lives": the last life has just been lost.
 Each step is {"do": ..., "points": n, "sound": ...}. "do" is one of:
 - "score": add "points" to the score. Points must be one of ${SCORE_STEPS.join(', ')}.
@@ -55,6 +58,8 @@ Each step is {"do": ..., "points": n, "sound": ...}. "do" is one of:
 - "enemy-random": the second sprite jumps to a random empty place. Good for coins and for escaping enemies.
 - "sound": play "sound", one of "beep", "coin", "zap", "boom".
 - "game-over": the game freezes until fire is pressed, then starts again.
+- "gain-life": one more life, only in a game with lives.
+- "flash": the screen flashes white for a moment.
 Always fill in "points" and "sound" even when the step does not use them (use 10 and "beep").
 
 WHAT MAKES IT A GAME
@@ -62,6 +67,8 @@ WHAT MAKES IT A GAME
 - If you use lives, include a "touch" (or other) rule with "lose-life" and a "no-lives" rule with "game-over". After losing a life, move a sprite ("player-home", "enemy-home" or "enemy-random") so the two are not still touching.
 - A collecting game: second sprite "still", and on "touch" add score, play "coin", and "enemy-random".
 - A chase game: second sprite "chase", score on a "timer", lose a life on "touch".
+- A crossing game: on "edge" "top", add score and "player-home"; something on the way costs a life.
+- A goal: on "score" reaching a number, "flash" and "game-over" to end the game as a win.
 - Leave room to move. Do not wall off the player or the second sprite.
 
 WHAT IT CANNOT DO (YET)

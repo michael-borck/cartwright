@@ -117,7 +117,7 @@ describe('a fine cartridge', () => {
   it('has room for more than 26 variables', async () => {
     const p = changeDetail(defaultProject(), 'fine');
     // Each timer rule needs its own byte.
-    for (let i = 0; i < 20; i++) p.rules.push({ id: `t${i}`, when: { type: 'timer', seconds: 2 + i }, then: [newAction('score')] });
+    for (let i = 0; i < 20; i++) p.rules.push({ id: `t${i}`, when: { type: 'timer', seconds: 2 + i, score: 100, edge: 'top' }, then: [newAction('score')] });
     expect(() => generate({ ...p, detail: 'standard', playfield: defaultProject().playfield, title: defaultProject().title })).toThrow(/fine background/);
     const code = generate(p);
     expect(code.variablesTotal).toBe(74);

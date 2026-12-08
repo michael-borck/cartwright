@@ -9,6 +9,8 @@ import {
   SPRITE_MAX_HEIGHT,
   SPRITE_WIDTH,
   DETAILS,
+  EDGES,
+  SCORE_TARGETS,
   TRIGGER_TYPES,
   geometry,
   titlePictureHeight,
@@ -64,7 +66,12 @@ function fitRules(input: unknown): Rule[] | null {
     }
     rules.push({
       id: typeof (raw as Rule).id === 'string' ? (raw as Rule).id : newId(),
-      when: { type: when.type, seconds: Math.min(60, Math.max(1, Math.round(num(when.seconds, 1)))) },
+      when: {
+        type: when.type,
+        seconds: Math.min(60, Math.max(1, Math.round(num(when.seconds, 1)))),
+        score: SCORE_TARGETS.includes(when.score) ? when.score : 100,
+        edge: EDGES.includes(when.edge) ? when.edge : 'top',
+      },
       then,
     });
   }

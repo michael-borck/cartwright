@@ -19,7 +19,7 @@ function coinGame(): GameDesign {
   d.second = { ...d.second, name: 'Coin', movement: 'still', picture: ['..XXXX..', '.XXXXXX.', '.XXXXXX.', '..XXXX..'] };
   d.lives = 0;
   d.rules = [
-    { when: 'touch', everySeconds: 1, then: [
+    { when: 'touch', everySeconds: 1, scoreReaches: 100, edge: 'top', then: [
       { do: 'score', points: 10, sound: 'beep' },
       { do: 'sound', points: 10, sound: 'coin' },
       { do: 'enemy-random', points: 10, sound: 'beep' },

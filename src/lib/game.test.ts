@@ -28,7 +28,7 @@ function build(project: Project): CompileSuccess {
 const play = async (project: Project): Promise<HeadlessGame> => startHeadless(build(project).rom);
 
 const act = (type: ActionType, extra: Partial<Action> = {}): Action => ({ ...newAction(type), ...extra });
-const rule = (type: TriggerType, then: Action[], seconds = 1) => ({ id: `${type}-${then.length}`, when: { type, seconds }, then });
+const rule = (type: TriggerType, then: Action[], seconds = 1) => ({ id: `${type}-${then.length}`, when: { type, seconds, score: 100, edge: 'top' as const }, then });
 
 /** The starter room with just the player: no second sprite, rules or lives. */
 function bare(): Project {
