@@ -45,6 +45,7 @@ RULES
 Each rule is {"when": ..., "everySeconds": n, "scoreReaches": n, "edge": ..., "then": [steps]}. Use up to 8 rules.
 "when" is one of:
 - "touch": the player touches the second sprite (counts once per touch).
+- "shot": a shot fired by "shoot" hits the second sprite (the shot is used up).
 - "fire": the fire button is pressed.
 - "timer": every "everySeconds" seconds (1-60). Set "everySeconds" to 1 for the other triggers.
 - "score": once a game, when the score first reaches "scoreReaches", one of ${SCORE_TARGETS.join(', ')}. Set "scoreReaches" to 100 for the other triggers.
@@ -63,6 +64,7 @@ Each step is {"do": ..., "points": n, "sound": ...}. "do" is one of:
 - "gain-life": one more life, only in a game with lives.
 - "flash": the screen flashes white for a moment.
 - "goal-random": the goal jumps to a random empty place.
+- "shoot": the player fires a shot the way they last moved; one shot at a time. Use it on "fire".
 - "enemy-faster" and "enemy-slower": the second sprite's pace goes up or down a step for the rest of the game (only if it moves).
 Always fill in "points" and "sound" even when the step does not use them (use 10 and "beep").
 
@@ -71,6 +73,7 @@ WHAT MAKES IT A GAME
 - If you use lives, include a "touch" (or other) rule with "lose-life" and a "no-lives" rule with "game-over". After losing a life, move a sprite ("player-home", "enemy-home" or "enemy-random") so the two are not still touching.
 - A collecting game: second sprite "still", and on "touch" add score, play "coin", and "enemy-random".
 - A chase game: second sprite "chase", score on a "timer", lose a life on "touch".
+- A shooting game: "shoot" on "fire"; on "shot" add score, play "zap" and "enemy-random".
 - A crossing game: on "edge" "top", add score and "player-home"; something on the way costs a life.
 - A goal: on "score" reaching a number, "flash" and "game-over" to end the game as a win.
 - Leave room to move. Do not wall off the player or the second sprite.

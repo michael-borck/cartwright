@@ -31,6 +31,7 @@
   const triggerLabel = (type: TriggerType): string =>
     ({
       touch: `the player touches ${name}`,
+      shot: `a shot hits ${name}`,
       fire: 'the fire button is pressed',
       timer: 'time passes',
       'no-lives': 'there are no lives left',
@@ -54,9 +55,11 @@
       'goal-random': 'move the goal to a random place',
       'enemy-faster': `make ${name} faster`,
       'enemy-slower': `make ${name} slower`,
+      shoot: 'fire a shot',
     })[type];
 
   const scores = $derived(rules.some((r) => r.then.some((a) => a.type === 'score')));
+  const shoots = $derived(rules.some((r) => r.then.some((a) => a.type === 'shoot')));
 
   /** Why a "When" cannot work in this design yet, or null if it can. */
   const triggerProblem = (type: TriggerType): string | null => {
@@ -64,6 +67,8 @@
     if (type === 'no-lives' && lives === 0) return 'the game has no lives (set them above the rules)';
     if (type === 'wall' && !solidWalls) return 'walls are not solid (tick it on the Screen tab)';
     if (type === 'score' && !scores) return 'no rule adds to the score yet';
+    if (type === 'shot' && !enemyOn) return `${name} is switched off on the Sprites tab`;
+    if (type === 'shot' && !shoots) return 'no rule fires a shot yet (add "fire a shot" to a fire-button rule)';
     return null;
   };
   /** Why a step cannot work in this rule, or null if it can. */

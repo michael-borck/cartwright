@@ -197,6 +197,14 @@ export function generate(project: Project): GeneratedCode {
       warnings.push('A rule waits for the player to touch the second sprite, but it is switched off.');
       continue;
     }
+    if (rule.when.type === 'shot' && !hasEnemy) {
+      warnings.push('A rule waits for a shot to hit the second sprite, but it is switched off.');
+      continue;
+    }
+    if (rule.when.type === 'shot' && !project.rules.some((r) => r.then.some((a) => a.type === 'shoot'))) {
+      warnings.push('A rule waits for a shot to hit, but no rule fires a shot. Add "fire a shot" to a fire-button rule.');
+      continue;
+    }
     if (rule.when.type === 'no-lives' && startLives === 0) {
       warnings.push('A rule waits for the lives to run out, but lives are set to 0.');
       continue;
@@ -250,6 +258,8 @@ export function generate(project: Project): GeneratedCode {
   const usesGoalRandom = uses('goal-random');
   /** Speed steps only make sense when the second sprite moves by itself. */
   const changesPace = enemyMoves && (uses('enemy-faster') || uses('enemy-slower'));
+  const shoots = uses('shoot');
+  const shotRules = rules.filter((r) => r.when.type === 'shot');
   // The ball draws one pixel left of a sprite at the same x, and its rows sit
   // a little lower (measured in the emulator), so the goal is moved to match.
   const ballAt = (at: { x: number; y: number }) => ({ x: at.x + 1, y: Math.max(GOAL_HEIGHT, at.y - 3) });
@@ -302,6 +312,10 @@ export function generate(project: Project): GeneratedCode {
   for (const [i, edge] of edges.entries()) variable(`at${edge}`, i === 0 ? '1 while the player is at that edge of the screen.' : '');
   if (usesFlash) variable('flashleft', 'Frames of white flash still to show.');
   if (placeRules.length) variable('ongoal', '1 while the player is touching the goal.');
+  if (shoots) {
+    variable('facing', 'The way the player last moved: 1 up, 2 down, 3 left, 4 right.');
+    variable('shotdir', 'The way the shot is flying, as facing, or 0 when there is no shot.');
+  }
   if (changesPace) variable('pacenow', `${enemyName}'s pace: 0 crawl, 1 slow, 2 medium, 3 fast, 4 dash.`);
   if (showLives) variable('livesleft', 'Lives remaining.');
   if (usesSound) variable('soundleft', 'Frames of sound still to play.');
@@ -396,6 +410,14 @@ export function generate(project: Project): GeneratedCode {
         say(' temp1 = rand & 15');
         say(' ballx = goalx[temp1] : bally = goaly[temp1]');
         break;
+      case 'shoot': {
+        // From the middle of the player; one shot at a time.
+        const skip = label('shootdone');
+        say(` if shotdir > 0 then goto ${skip}`);
+        say(` shotdir = facing : missile1x = player0x + 3 : missile1y = player0y - ${Math.floor(playerHeight / 2)}`);
+        say(skip);
+        break;
+      }
       case 'enemy-faster':
         say(' if pacenow < 4 then pacenow = pacenow + 1');
         break;
@@ -755,6 +777,7 @@ export function generate(project: Project): GeneratedCode {
     const b = ballAt(project.goal);
     say(` ballx = ${b.x} : bally = ${b.y}`);
   }
+  if (shoots) say(' facing = 4 : missile1y = 200');
   if (changesPace) {
     const chosen = PACE_LADDER.indexOf(enemy.pace);
     say(` pacenow = ${chosen}`);
@@ -772,6 +795,11 @@ export function generate(project: Project): GeneratedCode {
   say('main');
   say(` COLUBK = ${basicHex(project.backgroundColor)}`);
   if (usesFlash) say(' if flashleft > 0 then flashleft = flashleft - 1 : COLUBK = $0E');
+  if (shoots) {
+    say(' rem The shot is missile 1, drawn in the second sprite\'s colour, 2 pixels wide.');
+    say(' NUSIZ1 = $10 : missile1height = 2');
+    if (!hasEnemy) say(` COLUP1 = ${basicHex(player.sprite.color)}`);
+  }
   if (goalOn) {
     say(' rem The goal is the ball: 4 pixels wide, in the walls\' colour.');
     say(` CTRLPF = $21 : ballheight = ${GOAL_HEIGHT}`);
@@ -828,6 +856,7 @@ export function generate(project: Project): GeneratedCode {
   for (const direction of ['left', 'right', 'up', 'down'] as const) {
     const done = label('joydone');
     say(` if !joy0${direction} then goto ${done}`);
+    if (shoots) say(` facing = ${{ up: 1, down: 2, left: 3, right: 4 }[direction]}`);
     say(` if ${atEdge('player0', direction, playerSpeed, playerHeight)} then goto ${done}`);
     emitStep('player0', direction, playerSpeed, playerHeight, wallRules.length ? 'bumped = 1' : undefined);
     say(done);
@@ -862,7 +891,35 @@ export function generate(project: Project): GeneratedCode {
     say();
   }
 
+  if (shoots) {
+    say(' rem ---- The shot flies, and is gone at an edge or a solid wall ----');
+    say(' if shotdir = 0 then goto shotdone');
+    say(' if shotdir = 1 then missile1y = missile1y - 2');
+    say(' if shotdir = 2 then missile1y = missile1y + 2');
+    say(' if shotdir = 3 then missile1x = missile1x - 3');
+    say(' if shotdir = 4 then missile1x = missile1x + 3');
+    say(' if missile1x < 4 then goto shotgone');
+    say(' if missile1x > 156 then goto shotgone');
+    say(' if missile1y < 4 then goto shotgone');
+    say(` if missile1y > ${yMax} then goto shotgone`);
+    if (walls) say(' if collision(missile1,playfield) then goto shotgone');
+    say(' goto shotdone');
+    say('shotgone');
+    say(' shotdir = 0 : missile1y = 200');
+    say('shotdone');
+    say();
+  }
+
   // ---- Rules ----
+  if (shotRules.length) {
+    say(' rem A shot that hits is used up.');
+    say(' if shotdir = 0 then goto shothitdone');
+    say(' if !collision(missile1,player1) then goto shothitdone');
+    say(' shotdir = 0 : missile1y = 200');
+    for (const rule of shotRules) emitRuleBody(rule);
+    say('shothitdone');
+    say();
+  }
   if (touchRules.length) {
     say(' rem The 2600 itself notices when two sprites overlap.');
     say(' if !collision(player0,player1) then touching = 0 : goto touchdone');

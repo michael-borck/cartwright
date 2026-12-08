@@ -92,6 +92,7 @@ function cap(text: string): string {
 function ruleSentence(rule: Rule, other: string): string {
   const when = {
     touch: `When you touch ${other}`,
+    shot: `When your shot hits ${other}`,
     fire: 'When you press fire',
     timer: rule.when.seconds === 1 ? 'Every second' : `Every ${rule.when.seconds} seconds`,
     'no-lives': 'When your lives run out',
@@ -113,6 +114,7 @@ function ruleSentence(rule: Rule, other: string): string {
       'goal-random': 'the goal moves somewhere new',
       'enemy-faster': `${other} speeds up`,
       'enemy-slower': `${other} slows down`,
+      shoot: 'you fire a shot',
       flash: '',
     })[a.type];
   // Sounds are part of the fun, not the rules, so they are left out.
