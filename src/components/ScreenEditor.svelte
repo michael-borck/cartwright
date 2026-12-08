@@ -5,14 +5,14 @@
   import PixelGrid from './PixelGrid.svelte';
   import { cellForPosition, positionForCell, spriteHeight, X_MAX, yMaxFor } from '../lib/codegen';
   import { cssColor } from '../lib/palette';
-  import { geometry, SPRITE_WIDTH, type Project } from '../lib/project';
+  import { geometry, GOAL_HEIGHT, SPRITE_WIDTH, usesGoal, type Project } from '../lib/project';
 
   interface Props {
     project: Project;
   }
   let { project = $bindable() }: Props = $props();
 
-  type Tool = 'paint' | 'player' | 'enemy';
+  type Tool = 'paint' | 'player' | 'enemy' | 'goal';
   let tool = $state<Tool>('paint');
 
   const CELL_W = 14;
@@ -25,7 +25,16 @@
 
   const enemyLabel = $derived(project.enemy.name.trim() || 'second sprite');
 
+  const goalOn = $derived(usesGoal(project));
+  // The goal is the console's ball: 4 pixels wide, as wide as one block.
+  const GOAL_ROWS = Array.from({ length: GOAL_HEIGHT }, () => [true, true, true, true, false, false, false, false]);
+
   function place(row: number, col: number) {
+    if (tool === 'goal') {
+      const { x, y } = positionForCell(col, row, GOAL_HEIGHT, unit);
+      project.goal = { x: Math.min(X_MAX, x), y: Math.min(yMaxFor(project.detail), Math.max(GOAL_HEIGHT, y)) };
+      return;
+    }
     const who = tool === 'player' ? project.player : project.enemy;
     const height = spriteHeight(who.sprite.rows);
     const { x, y } = positionForCell(col, row, height, unit);
@@ -50,7 +59,14 @@
   const markers = $derived([
     { key: 'player', ...marker(project.player) },
     ...(project.enemy.enabled ? [{ key: 'enemy', ...marker(project.enemy) }] : []),
+    ...(goalOn
+      ? [{ key: 'goal', ...marker({ sprite: { rows: GOAL_ROWS, color: project.playfieldColor }, startX: project.goal.x, startY: project.goal.y }) }]
+      : []),
   ]);
+  // A rule that stops using the goal takes its tool away.
+  $effect(() => {
+    if (tool === 'goal' && !goalOn) tool = 'paint';
+  });
 </script>
 
 <div class="tools" role="radiogroup" aria-label="Screen tool">
@@ -63,6 +79,11 @@
   {#if project.enemy.enabled}
     <button type="button" role="radio" aria-checked={tool === 'enemy'} class="small" class:on={tool === 'enemy'} onclick={() => (tool = 'enemy')}>
       Place {enemyLabel}
+    </button>
+  {/if}
+  {#if goalOn}
+    <button type="button" role="radio" aria-checked={tool === 'goal'} class="small" class:on={tool === 'goal'} onclick={() => (tool = 'goal')}>
+      Place the goal
     </button>
   {/if}
 </div>
@@ -82,6 +103,7 @@
       <div
         class="marker"
         class:active={tool === m.key}
+        class:goal={m.key === 'goal'}
         style:left="{m.left}px"
         style:top="{m.top}px"
         style:grid-template-columns="repeat({SPRITE_WIDTH}, {m.pixelW}px)"
@@ -124,6 +146,9 @@
     pointer-events: none;
     outline: 1px dashed transparent;
     outline-offset: 2px;
+  }
+  .marker.goal {
+    outline-color: color-mix(in srgb, var(--text) 40%, transparent);
   }
   .marker.active {
     outline-color: var(--accent);

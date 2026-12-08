@@ -21,8 +21,10 @@
     lives: number;
     enemyOn: boolean;
     solidWalls: boolean;
+    /** True when the second sprite moves by itself, so its speed can change. */
+    enemyMoves: boolean;
   }
-  let { rules = $bindable(), enemyName, lives, enemyOn, solidWalls }: Props = $props();
+  let { rules = $bindable(), enemyName, lives, enemyOn, solidWalls, enemyMoves }: Props = $props();
 
   const name = $derived(enemyName.trim() || 'the second sprite');
 
@@ -35,6 +37,7 @@
       score: 'the score reaches',
       wall: 'the player bumps into a wall',
       edge: 'the player reaches the',
+      place: 'the player reaches the goal',
     })[type];
 
   const actionLabel = (type: ActionType): string =>
@@ -48,6 +51,9 @@
       'game-over': 'end the game',
       'gain-life': 'gain a life',
       flash: 'flash the screen',
+      'goal-random': 'move the goal to a random place',
+      'enemy-faster': `make ${name} faster`,
+      'enemy-slower': `make ${name} slower`,
     })[type];
 
   const scores = $derived(rules.some((r) => r.then.some((a) => a.type === 'score')));
@@ -65,6 +71,7 @@
     if ((type === 'lose-life' || type === 'gain-life') && lives === 0) return 'the game has no lives';
     if (rule.when.type === 'no-lives' && type === 'lose-life') return 'there are none left to lose';
     if ((type === 'enemy-home' || type === 'enemy-random') && !enemyOn) return `${name} is switched off`;
+    if ((type === 'enemy-faster' || type === 'enemy-slower') && !enemyMoves) return `${name} does not move (choose how it moves on the Sprites tab)`;
     return null;
   };
   // Each list offers what works here, plus whatever the rule already has, so nothing disappears from under it.

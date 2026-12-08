@@ -219,6 +219,11 @@ export const TRIGGER_HELP: Record<TriggerType, { name: string; detail: string }>
     detail:
       'Runs once when the player gets to the top, bottom, left or right edge. Pair it with "send the player back to the start" and a score for a game about crossing the screen.',
   },
+  place: {
+    name: 'The player reaches the goal',
+    detail:
+      'The goal is a small block in the walls\' colour. Choosing this rule puts it on the Screen tab, where "Place the goal" moves it. Runs once each time the player touches it. Pair it with "move the goal to a random place" for a second thing to collect.',
+  },
   'no-lives': {
     name: 'There are no lives left',
     detail: 'Runs when a "lose a life" step takes the last life. Most games put "end the game" here.',
@@ -251,6 +256,19 @@ export const ACTION_HELP: Record<ActionType, { name: string; detail: string }> =
   'gain-life': {
     name: 'Gain a life',
     detail: `Adds a bar beside the score, up to ${MAX_LIVES}. Only offered when the game has lives.`,
+  },
+  'goal-random': {
+    name: 'Move the goal to a random place',
+    detail: 'Picks one of 16 places clear of the walls, as the second sprite does.',
+  },
+  'enemy-faster': {
+    name: 'Make the second sprite faster',
+    detail:
+      'One step up the five paces (crawl, slow, medium, fast, dash) for the rest of the game. A new game starts at the pace chosen on the Sprites tab, or the menu\'s Easy or Hard one.',
+  },
+  'enemy-slower': {
+    name: 'Make the second sprite slower',
+    detail: 'One step down the same five paces, never slower than a crawl.',
   },
   flash: {
     name: 'Flash the screen',

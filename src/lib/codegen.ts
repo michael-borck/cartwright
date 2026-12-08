@@ -21,6 +21,8 @@ import {
   type Rule,
   type SoundName,
   type Pace,
+  GOAL_HEIGHT,
+  usesGoal,
 } from './project';
 
 /** Limits of the standard kernel's coordinate system. */
@@ -210,6 +212,10 @@ export function generate(project: Project): GeneratedCode {
     const actions = rule.then.filter((action) => {
       // Losing a life when there are none left would loop forever.
       if (rule.when.type === 'no-lives' && action.type === 'lose-life') return false;
+      if ((action.type === 'enemy-faster' || action.type === 'enemy-slower') && !enemyMoves) {
+        warnings.push(`"Make ${enemyName} faster or slower" was skipped because ${enemyName} does not move by itself.`);
+        return false;
+      }
       if (action.type === 'gain-life' && startLives === 0) {
         warnings.push('"Gain a life" was skipped because lives are set to 0.');
         return false;
@@ -239,6 +245,14 @@ export function generate(project: Project): GeneratedCode {
   /** The edges some rule waits for, each checked once a frame. */
   const edges = EDGES.filter((e) => edgeRules.some((r) => r.when.edge === e));
   const usesFlash = uses('flash');
+  const goalOn = usesGoal(project);
+  const placeRules = rules.filter((r) => r.when.type === 'place');
+  const usesGoalRandom = uses('goal-random');
+  /** Speed steps only make sense when the second sprite moves by itself. */
+  const changesPace = enemyMoves && (uses('enemy-faster') || uses('enemy-slower'));
+  // The ball draws one pixel left of a sprite at the same x, and its rows sit
+  // a little lower (measured in the emulator), so the goal is moved to match.
+  const ballAt = (at: { x: number; y: number }) => ({ x: at.x + 1, y: Math.max(GOAL_HEIGHT, at.y - 3) });
   const usesScore = uses('score');
   const usesSound = uses('sound');
   const usesGameOver = uses('game-over');
@@ -287,6 +301,8 @@ export function generate(project: Project): GeneratedCode {
   }
   for (const [i, edge] of edges.entries()) variable(`at${edge}`, i === 0 ? '1 while the player is at that edge of the screen.' : '');
   if (usesFlash) variable('flashleft', 'Frames of white flash still to show.');
+  if (placeRules.length) variable('ongoal', '1 while the player is touching the goal.');
+  if (changesPace) variable('pacenow', `${enemyName}'s pace: 0 crawl, 1 slow, 2 medium, 3 fast, 4 dash.`);
   if (showLives) variable('livesleft', 'Lives remaining.');
   if (usesSound) variable('soundleft', 'Frames of sound still to play.');
   if (usesGameOver) {
@@ -375,6 +391,16 @@ export function generate(project: Project): GeneratedCode {
         break;
       case 'flash':
         say(' flashleft = 6');
+        break;
+      case 'goal-random':
+        say(' temp1 = rand & 15');
+        say(' ballx = goalx[temp1] : bally = goaly[temp1]');
+        break;
+      case 'enemy-faster':
+        say(' if pacenow < 4 then pacenow = pacenow + 1');
+        break;
+      case 'enemy-slower':
+        say(' if pacenow > 0 then pacenow = pacenow - 1');
         break;
     }
   };
@@ -725,6 +751,18 @@ export function generate(project: Project): GeneratedCode {
   for (let i = 0; i < resets.length; i += 4) {
     say(' ' + resets.slice(i, i + 4).map((n) => `${n} = 0`).join(' : '));
   }
+  if (goalOn) {
+    const b = ballAt(project.goal);
+    say(` ballx = ${b.x} : bally = ${b.y}`);
+  }
+  if (changesPace) {
+    const chosen = PACE_LADDER.indexOf(enemy.pace);
+    say(` pacenow = ${chosen}`);
+    if (offer.difficulty) {
+      say(` if level = 0 then pacenow = ${chosen - 1}`);
+      say(` if level = 2 then pacenow = ${chosen + 1}`);
+    }
+  }
   if (music) {
     say(' rem Start the tune from the beginning.');
     for (const line of music.start) say(line);
@@ -734,6 +772,10 @@ export function generate(project: Project): GeneratedCode {
   say('main');
   say(` COLUBK = ${basicHex(project.backgroundColor)}`);
   if (usesFlash) say(' if flashleft > 0 then flashleft = flashleft - 1 : COLUBK = $0E');
+  if (goalOn) {
+    say(' rem The goal is the ball: 4 pixels wide, in the walls\' colour.');
+    say(` CTRLPF = $21 : ballheight = ${GOAL_HEIGHT}`);
+  }
   say(` COLUPF = ${basicHex(project.playfieldColor)}`);
   say(` COLUP0 = ${basicHex(player.sprite.color)}`);
   if (hasEnemy) say(` COLUP1 = ${basicHex(enemy.sprite.color)}`);
@@ -795,7 +837,14 @@ export function generate(project: Project): GeneratedCode {
   // ---- Second sprite ----
   if (enemyMoves) {
     say(` rem ---- ${enemyName} moves by itself ----`);
-    if (offer.difficulty) {
+    if (changesPace) {
+      say(' rem Rules can change the pace, so there is a way of moving for each one.');
+      for (let i = 1; i < PACE_LADDER.length; i++) say(` if pacenow = ${i} then goto enemypace${i}`);
+      PACE_LADDER.forEach((pace, i) => {
+        if (i > 0) say(`enemypace${i}`);
+        emitEnemyMove(pace, `p${i}`);
+      });
+    } else if (offer.difficulty) {
       // Easy is one pace slower than the one chosen on the Sprites tab, Hard one faster.
       const chosen = PACE_LADDER.indexOf(enemy.pace);
       say(' rem Easy is one pace slower than the one chosen, Hard one faster.');
@@ -870,6 +919,15 @@ export function generate(project: Project): GeneratedCode {
     say(` at${edge} = 1`);
     for (const rule of edgeRules.filter((r) => r.when.edge === edge)) emitRuleBody(rule);
     say(`edgedone${edge}`);
+    say();
+  }
+  if (placeRules.length) {
+    say(' rem Once each time the player touches the goal (the console spots the touch).');
+    say(' if !collision(player0,ball) then ongoal = 0 : goto goaldone');
+    say(' if ongoal = 1 then goto goaldone');
+    say(' ongoal = 1');
+    for (const rule of placeRules) emitRuleBody(rule);
+    say('goaldone');
     say();
   }
   if (timerRules.length) {
@@ -996,6 +1054,18 @@ export function generate(project: Project): GeneratedCode {
     say(' ' + points.map((p) => p.x).join(', '));
     say('end');
     say(' data spawny');
+    say(' ' + points.map((p) => p.y).join(', '));
+    say('end');
+    say();
+  }
+
+  if (usesGoalRandom) {
+    const points = spawnPoints(project.playfield, GOAL_HEIGHT, project.goal, grid.unit, yMax).map(ballAt);
+    say(' rem Sixteen places the goal can move to without landing in a wall.');
+    say(' data goalx');
+    say(' ' + points.map((p) => p.x).join(', '));
+    say('end');
+    say(' data goaly');
     say(' ' + points.map((p) => p.y).join(', '));
     say('end');
     say();

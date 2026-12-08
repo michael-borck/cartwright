@@ -66,7 +66,9 @@ function crowdedGame(rules: number): Project {
   project.lives = 4;
   project.rules = [];
   const kinds = ['touch', 'fire', 'no-lives', 'touch', 'fire'] as const;
-  for (let i = 0; i < rules; i++) addRules(project, kinds[i % kinds.length], 1, ACTION_TYPES);
+  // Steps that add code once (the paces, the goal's places) rather than work each frame are left out.
+  const steps = ACTION_TYPES.filter((t) => !['enemy-faster', 'enemy-slower', 'goal-random'].includes(t));
+  for (let i = 0; i < rules; i++) addRules(project, kinds[i % kinds.length], 1, steps);
   addLongTune(project);
   return project;
 }
