@@ -2,10 +2,11 @@
   // The Share tab: make one HTML file that plays the game, to email or put
   // on the web. A play page is just the game; a landing page adds a picture,
   // words about the game, how to play, a download and credits.
+  import { onMount } from 'svelte';
   import { AiError, isReady, loadSettings } from '../lib/ai';
-  import { saveFile } from '../lib/files';
-  import type { Project } from '../lib/project';
-  import { fileStem, gameName, howToPlay } from '../lib/share';
+  import { chooseFile, saveFile } from '../lib/files';
+  import type { HeroKind, Project } from '../lib/project';
+  import { fileStem, gameName, howToPlay, type Hero } from '../lib/share';
 
   interface Props {
     project: Project;
@@ -20,22 +21,60 @@
   const aiReady = isReady(loadSettings());
   const steps = $derived(howToPlay(project));
 
-  /** A picture of the game for the landing page: the game itself, past any title screen. */
-  async function takePicture(rom: Uint8Array): Promise<string | undefined> {
+  // ---- The picture at the top of the landing page ----
+  const KINDS: { kind: HeroKind; label: string }[] = [
+    { kind: 'still', label: 'A moment from the game' },
+    { kind: 'gif', label: 'Moving picture (GIF)' },
+    { kind: 'slideshow', label: 'Slideshow' },
+    { kind: 'upload', label: 'Your own picture' },
+  ];
+  /** Pictures taken from the game, as data URLs. */
+  let pictures = $state<{ moments: string[]; gif: string } | null>(null);
+  let taking = $state(false);
+  let pictureNote = $state('');
+
+  async function takePictures(rom?: Uint8Array | null) {
+    taking = true;
+    pictureNote = '';
     try {
-      const [{ startHeadless }, { framePicture }] = await Promise.all([import('../lib/headless'), import('../lib/share')]);
-      const game = await startHeadless(rom);
-      game.runFrames(40);
-      if (project.title.enabled) {
-        game.hold('fire');
-        game.runFrames(5);
-        game.releaseAll();
+      rom ??= await buildMine();
+      if (!rom) {
+        pictureNote = 'The game does not build yet, so there is nothing to take pictures of.';
+        return;
       }
-      return framePicture(game.runFrames(60));
-    } catch {
-      // The page works without it; the screen stays black until Play.
-      return undefined;
+      const hero = await import('../lib/hero');
+      const capture = await hero.captureGame(rom, project.title.enabled);
+      pictures = { moments: capture.moments.map(hero.stillPicture), gif: hero.gifPicture(capture.clip) };
+    } catch (e) {
+      pictureNote = `The pictures could not be taken: ${(e as Error).message ?? e}`;
+    } finally {
+      taking = false;
     }
+  }
+  onMount(() => void takePictures());
+
+  async function upload() {
+    const file = await chooseFile('image/*');
+    if (!file) return;
+    try {
+      const { readUpload } = await import('../lib/hero');
+      project.share.hero.upload = await readUpload(file);
+      project.share.hero.kind = 'upload';
+    } catch (e) {
+      pictureNote = (e as Error).message;
+    }
+  }
+
+  /** The chosen picture, ready for the page. */
+  function heroForPage(): Hero | undefined {
+    const choice = project.share.hero;
+    const kenBurns = choice.kind !== 'gif' && choice.kenBurns;
+    if (choice.kind === 'upload' && choice.upload) return { pictures: [choice.upload], kenBurns, pixelated: false };
+    if (!pictures) return undefined;
+    const still = pictures.moments[choice.moment] ?? pictures.moments[0];
+    if (choice.kind === 'gif') return { pictures: [pictures.gif], kenBurns: false, pixelated: true };
+    if (choice.kind === 'slideshow') return { pictures: pictures.moments, kenBurns, pixelated: true };
+    return still ? { pictures: [still], kenBurns, pixelated: true } : undefined;
   }
 
   async function save(kind: 'play' | 'landing') {
@@ -53,7 +92,7 @@
       const html =
         kind === 'play'
           ? share.playPage({ project: snapshot, rom, player })
-          : share.landingPage({ project: snapshot, rom, player, picture: await takePicture(rom) });
+          : share.landingPage({ project: snapshot, rom, player, hero: (await takePictures(rom), heroForPage()) });
       const name = `${fileStem(snapshot)}${kind === 'play' ? '-play' : ''}.html`;
       if (await saveFile(name, html, { description: 'Web page', extensions: ['html'] })) {
         note = `Saved ${name} (${Math.round(html.length / 1024)} KB). Open it in any web browser to play.`;
@@ -108,6 +147,47 @@
 {#if note}<p class="notice">{note}</p>{/if}
 {#if error}<p class="notice error" role="alert">{error}</p>{/if}
 
+<h3>Picture at the top of the landing page</h3>
+<div class="kinds" role="radiogroup" aria-label="Kind of picture">
+  {#each KINDS as k}
+    <label class="check"><input type="radio" bind:group={project.share.hero.kind} value={k.kind} /> {k.label}</label>
+  {/each}
+</div>
+{#if project.share.hero.kind === 'upload'}
+  <div class="pictures">
+    {#if project.share.hero.upload}<img class="shot chosen photo" src={project.share.hero.upload} alt="What you chose for the top of the page" />{/if}
+  </div>
+  <div class="row">
+    <button type="button" class="small" onclick={upload}>{project.share.hero.upload ? 'Choose a different picture' : 'Choose a picture'}</button>
+    {#if project.share.hero.upload}<button type="button" class="small quiet" onclick={() => (project.share.hero.upload = '')}>Remove it</button>{/if}
+    <span class="muted">A box painting, a title card, a photo of the cartridge. Big pictures are shrunk to 1280 dots wide.</span>
+  </div>
+{:else if taking && !pictures}
+  <p class="help">Playing the game to take pictures…</p>
+{:else if pictures}
+  <div class="pictures">
+    {#if project.share.hero.kind === 'still'}
+      {#each pictures.moments as src, i}
+        <button type="button" class="pick" class:chosen={project.share.hero.moment === i} onclick={() => (project.share.hero.moment = i)} aria-label={`Moment ${i + 1}`} aria-pressed={project.share.hero.moment === i}>
+          <img class="shot" {src} alt="" />
+        </button>
+      {/each}
+    {:else if project.share.hero.kind === 'gif'}
+      <img class="shot chosen big" src={pictures.gif} alt="Three seconds of play" />
+    {:else}
+      {#each pictures.moments as src}<img class="shot small-shot" {src} alt="" />{/each}
+    {/if}
+  </div>
+  <div class="row">
+    <button type="button" class="small quiet" onclick={() => takePictures()} disabled={taking}>{taking ? 'Taking pictures…' : 'Take the pictures again'}</button>
+    <span class="muted">Taken by playing your game with the joystick going round in a square. Saving the page takes them again from the latest version.</span>
+  </div>
+{/if}
+{#if project.share.hero.kind !== 'gif'}
+  <label class="check"><input type="checkbox" bind:checked={project.share.hero.kenBurns} /> Slow pan and zoom (the Ken Burns effect)</label>
+{/if}
+{#if pictureNote}<p class="notice">{pictureNote}</p>{/if}
+
 <h3>Words for the landing page</h3>
 <div class="fields">
   <label>
@@ -149,6 +229,57 @@
 </ul>
 
 <style>
+  .kinds,
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    margin: 6px 0 10px;
+  }
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+  }
+  .pictures {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .pick {
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+  .shot {
+    display: block;
+    width: 160px;
+    aspect-ratio: 320 / 212;
+    image-rendering: pixelated;
+    border: 2px solid var(--border);
+    border-radius: 6px;
+    background: #000;
+  }
+  .shot.photo {
+    width: auto;
+    max-width: 320px;
+    max-height: 200px;
+    aspect-ratio: auto;
+    image-rendering: auto;
+  }
+  .shot.big {
+    width: 320px;
+  }
+  .small-shot {
+    width: 110px;
+  }
+  .chosen,
+  .pick.chosen .shot {
+    border-color: var(--accent);
+  }
   h3 {
     font-size: 15px;
     margin: 20px 0 4px;

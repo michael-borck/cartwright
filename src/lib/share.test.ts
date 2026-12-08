@@ -33,13 +33,17 @@ describe('the pages', () => {
     p.name = 'Ghost <Hunt>';
     p.share.description = 'First paragraph.\n\nSecond & last.';
     p.share.credits = 'Thanks to Sam';
-    const page = landingPage({ project: p, rom, player, picture: 'data:image/png;base64,AAAA' });
+    const page = landingPage({ project: p, rom, player, hero: { pictures: ['data:image/png;base64,AAAA', 'data:image/png;base64,BBBB'], kenBurns: true, pixelated: true } });
+    expect(page.match(/class="poster"/g)).toHaveLength(2);
+    expect(page).toContain('@keyframes slide');
+    expect(page).toContain('@keyframes kenburns');
     expect(page).toContain('<title>Ghost &lt;Hunt&gt;</title>');
     expect(page).toContain('<p>Second &amp; last.</p>');
     expect(page).toContain('<li>Thanks to Sam</li>');
     expect(page).toContain(`download="${fileStem(p)}.bin"`);
     // The only script ends are the two real ones.
     expect(page.match(/<\/script>/g)).toHaveLength(2);
+    expect(page.match(/<\/style>/g)).toHaveLength(2);
     const data = JSON.parse(page.match(/id="cartwright-game">(.*?)<\/script>/)![1]);
     expect(atob(data.rom).length).toBe(4096);
     expect(playPage({ project: p, rom, player })).not.toContain('Download');

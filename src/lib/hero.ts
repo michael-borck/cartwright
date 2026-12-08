@@ -1,0 +1,126 @@
+// The picture at the top of a landing page: a moment from the game, a short
+// animated GIF of real play, a slideshow of moments, or the designer's own
+// picture. Pictures are taken by playing the game in the background emulator
+// with a set pattern of joystick moves, so the same game gives the same pictures.
+import { GIFEncoder } from 'gifenc';
+import type { Frame, HeadlessGame } from './headless';
+
+import { UPLOAD_LIMIT } from './project';
+
+export interface Capture {
+  /** Stills, one a second of play (the title screen first, if there is one). */
+  moments: Frame[];
+  /** Three seconds of play, every second frame, for the GIF. */
+  clip: Frame[];
+}
+
+/** The joystick pattern: round in a square, so the player moves about. */
+const PATH: ('right' | 'down' | 'left' | 'up')[] = ['right', 'down', 'left', 'up'];
+const LEG = 40;
+
+export async function captureGame(rom: Uint8Array, titled: boolean): Promise<Capture> {
+  const { startHeadless } = await import('./headless');
+  const game: HeadlessGame = await startHeadless(rom);
+  const moments: Frame[] = [];
+  const clip: Frame[] = [];
+  const copy = (f: Frame): Frame => ({ width: f.width, height: f.height, pixels: f.pixels.slice() });
+  if (titled) {
+    moments.push(copy(game.runFrames(40)));
+    game.hold('fire');
+    game.runFrames(5);
+    game.releaseAll();
+  }
+  game.runFrames(20);
+  for (let frame = 0; frame < 300; frame++) {
+    if (frame % LEG === 0) {
+      game.releaseAll();
+      game.hold(PATH[(frame / LEG) % PATH.length]);
+    }
+    const f = game.runFrames(1);
+    if (frame % 60 === 30) moments.push(copy(f));
+    if (frame >= 60 && frame < 240 && frame % 2 === 0) clip.push(copy(f));
+  }
+  return { moments, clip };
+}
+
+/** The frame's pixels, twice as wide so they have the TV's shape, as 0xAABBGGRR. */
+function widen(frame: Frame): Uint32Array {
+  const out = new Uint32Array(frame.width * 2 * frame.height);
+  for (let i = 0; i < frame.pixels.length; i++) {
+    const v = frame.pixels[i] | 0xff000000;
+    out[i * 2] = v;
+    out[i * 2 + 1] = v;
+  }
+  return out;
+}
+
+/** A still as a PNG data URL. */
+export function stillPicture(frame: Frame): string {
+  const canvas = document.createElement('canvas');
+  canvas.width = frame.width * 2;
+  canvas.height = frame.height;
+  const ctx = canvas.getContext('2d')!;
+  const image = ctx.createImageData(canvas.width, canvas.height);
+  // 0xAABBGGRR is RGBA in memory on little-endian machines, which is all of them now.
+  new Uint32Array(image.data.buffer).set(widen(frame));
+  ctx.putImageData(image, 0, 0);
+  return canvas.toDataURL('image/png');
+}
+
+/**
+ * Frames as an animated GIF that loops for ever. The console shows at most
+ * 128 colours, so every colour fits in the GIF's 256 and nothing is lost.
+ */
+export function gifBytes(frames: Frame[], delayMs = 33): Uint8Array {
+  const gif = GIFEncoder();
+  const colours = new Map<number, number>();
+  const palette: number[][] = [];
+  const indexed = frames.map((frame) => {
+    const pixels = widen(frame);
+    const index = new Uint8Array(pixels.length);
+    for (let i = 0; i < pixels.length; i++) {
+      const v = pixels[i];
+      let n = colours.get(v);
+      if (n === undefined) {
+        n = palette.length;
+        colours.set(v, n);
+        palette.push([v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff]);
+      }
+      index[i] = n;
+    }
+    return index;
+  });
+  // One palette for the whole clip, padded to a power of two as GIF needs.
+  let size = 2;
+  while (size < palette.length) size *= 2;
+  while (palette.length < size) palette.push([0, 0, 0]);
+  indexed.forEach((index, i) => {
+    gif.writeFrame(index, frames[i].width * 2, frames[i].height, { palette: i === 0 ? palette : undefined, delay: delayMs, repeat: 0 });
+  });
+  gif.finish();
+  return gif.bytes();
+}
+
+export function gifPicture(frames: Frame[]): string {
+  const bytes = gifBytes(frames);
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return `data:image/gif;base64,${btoa(text)}`;
+}
+
+/** An uploaded picture, made no wider than 1280 dots and saved as a data URL. */
+export async function readUpload(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1280 / bitmap.width);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const png = canvas.toDataURL('image/png');
+  if (png.length <= UPLOAD_LIMIT) return png;
+  for (const quality of [0.9, 0.8, 0.65]) {
+    const jpeg = canvas.toDataURL('image/jpeg', quality);
+    if (jpeg.length <= UPLOAD_LIMIT) return jpeg;
+  }
+  throw new Error('That picture is too big even when shrunk. Try a smaller one.');
+}
