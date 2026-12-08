@@ -9,8 +9,11 @@ import {
   SOUND_NAMES,
   SPRITE_MAX_HEIGHT,
   SPRITE_WIDTH,
+  TITLE_PICTURE_HEIGHT,
   TRIGGER_TYPES,
   defaultProject,
+  defaultTitle,
+  type TitleScreen,
   newId,
   type Action,
   type Project,
@@ -55,6 +58,23 @@ function fitRules(input: unknown): Rule[] | null {
   return rules;
 }
 
+/** A title screen from a file, or the default (switched off) if it has none. */
+function fitTitle(input: unknown): TitleScreen {
+  const base = defaultTitle();
+  if (!input || typeof input !== 'object') return base;
+  const t = input as Partial<TitleScreen>;
+  const flag = (value: unknown, fallback: boolean) => (typeof value === 'boolean' ? value : fallback);
+  return {
+    enabled: flag(t.enabled, base.enabled),
+    picture: fitRows(t.picture, PLAYFIELD_WIDTH, TITLE_PICTURE_HEIGHT),
+    color: num(t.color, base.color),
+    backgroundColor: num(t.backgroundColor, base.backgroundColor),
+    difficulty: flag(t.difficulty, base.difficulty),
+    soundSwitch: flag(t.soundSwitch, base.soundSwitch),
+    musicSwitch: flag(t.musicSwitch, base.musicSwitch),
+  };
+}
+
 /**
  * Makes any loaded (or default) project safe for the editors. Projects saved
  * by the first version (schema 1) had no second sprite or rules; they keep
@@ -76,6 +96,7 @@ export function normalize(input: Partial<Project> | null | undefined): Project {
   // Projects saved before the Music tab have no tune; they get the starter one, switched off.
   p.song = normalizeSong(input?.song);
   p.playSong = input?.playSong === true;
+  p.title = fitTitle(input?.title);
   if (old) {
     p.enemy.enabled = false;
     p.rules = [];

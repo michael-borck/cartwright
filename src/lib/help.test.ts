@@ -4,6 +4,7 @@ import { generate } from './codegen';
 import { compile } from './compile-core';
 import { GUIDE_STEPS, HELP_SECTIONS, MEMORY_BYTES, READING, SCRATCH_STEPS, WORDS } from './help';
 import { normalize } from './storage';
+import { namePicture } from './title';
 import { blankProject, defaultProject, newId, newRule, type Project, type Rule } from './project';
 
 const rule = (when: Rule['when']['type'], ...then: Rule['then'][number]['type'][]): Rule => ({
@@ -43,6 +44,14 @@ describe('the memory table in Help', () => {
     expect(game((p) => (p.lives = 3))).toBe(M.lives);
     expect(game((p) => p.rules.push(rule('fire', 'sound')))).toBe(M.fireRules + M.sound);
     expect(game((p) => p.rules.push(rule('fire', 'game-over')))).toBe(M.fireRules + M.gameOver);
+    expect(game((p) => (p.title.enabled = true))).toBe(M.title);
+    expect(
+      game((p) => {
+        p.title.enabled = true;
+        p.enemy.behavior = 'chase';
+        p.rules.push(rule('fire', 'sound'));
+      }),
+    ).toBe(M.title + M.menuLines + 2 * M.eachSetting + M.movingSprite + M.fireRules + M.sound - M.borrowed);
   });
 
   it('matches what a tune uses', () => {
@@ -95,7 +104,13 @@ describe('the help text', () => {
     clock.when.seconds = 30;
     clock.then = [{ type: 'game-over', points: 10, sound: 'beep' }];
     done.rules = [touch, clock];
+    done.playSong = true;
+    done.name = 'Coin Rush';
+    done.title.enabled = true;
+    done.title.picture = namePicture(done.name).rows;
     expect(generate(done).warnings).toEqual([]);
+    // All three settings make it onto the menu.
+    expect(generate(done).source).toMatch(/MEDIUM[\s\S]*SOUND OFF[\s\S]*MUSIC OFF/);
     expect(compile(generate(blank).source).ok).toBe(true);
     expect(compile(generate(done).source).ok).toBe(true);
   });
