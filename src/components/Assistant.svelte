@@ -1,9 +1,9 @@
 <script lang="ts">
   // The AI helper: describe a game in words, get a project you can then edit.
-  import { AiError, designGame, isReady, loadSettings, saveSettings } from '../lib/ai';
+  import { AiError, designGame, isReady, loadSettings, modelName, saveSettings } from '../lib/ai';
   import { ANTHROPIC_MODELS } from '../lib/ai/models';
   import { OPENAI_PRESETS, listModels } from '../lib/ai/openai-compatible';
-  import { changeDetail, type Project } from '../lib/project';
+  import { addSource, changeDetail, type Project } from '../lib/project';
 
   interface Props {
     project: Project;
@@ -46,6 +46,12 @@
         { ...answer.project, song: current.song, playSong: current.playSong, title: changeDetail(current, 'standard').title, share: current.share },
         current.detail,
       );
+      addSource(project.share, {
+        key: 'ai-design',
+        kind: 'ai',
+        what: mode === 'change' ? 'Changes to the design, from a description' : 'The first design (sprites, screen and rules), from a description',
+        from: `The AI helper, using ${modelName(settings)}, then edited by the designer`,
+      });
       result = { explanation: answer.explanation, notes: answer.notes };
     } catch (e) {
       error = e instanceof AiError ? e.message : `Something went wrong: ${(e as Error).message ?? e}`;

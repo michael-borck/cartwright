@@ -9,7 +9,7 @@
   import type { CapturedSprite } from '../lib/learn/capture';
   import { listingText } from '../lib/learn/listing';
   import { cssColor } from '../lib/palette';
-  import { geometry, regrid, type Project } from '../lib/project';
+  import { addSource, geometry, regrid, type Project } from '../lib/project';
 
   interface Props {
     project: Project;
@@ -39,7 +39,11 @@
   let aiReady = $state(isReady(loadSettings()));
   let controller: AbortController | null = null;
 
-  async function study(bytes: Uint8Array, name: string) {
+  /** The cartridge being studied, by file name, or '' for the person's own game. */
+  let studying = $state('');
+
+  async function study(bytes: Uint8Array, name: string, own = false) {
+    studying = own ? '' : name;
     error = '';
     borrowed = '';
     explanation = null;
@@ -75,19 +79,26 @@
       error = 'Your game does not build at the moment. Press Play to see why.';
       return;
     }
-    await study(bytes, `${project.name.trim() || 'My game'} (your game)`);
+    await study(bytes, `${project.name.trim() || 'My game'} (your game)`, true);
   }
 
   // ---- Borrowing the look ----
   const copyRows = (rows: boolean[][]) => rows.map((row) => [...row]);
   const remember = () => (previous = $state.snapshot(project) as Project);
 
+  /** Records where a copied part came from, so the game's credits can say so. */
+  function credit(key: string, what: string) {
+    if (!studying) return;
+    addSource(project.share, { key, kind: 'cartridge', what, from: `Copied with the Learn tab from a cartridge file named ${studying}` });
+  }
+
   function useSprite(sprite: CapturedSprite, who: 'player' | 'enemy') {
     remember();
     const target = who === 'player' ? project.player : project.enemy;
     target.sprite = { rows: copyRows(sprite.rows), color: sprite.color };
     if (who === 'enemy') project.enemy.enabled = true;
-    borrowed = `Done. It is now your ${who === 'player' ? 'player' : 'second sprite'}. Change it on the Sprites tab.`;
+    credit(who === 'player' ? 'learn-player' : 'learn-enemy', who === 'player' ? 'The player sprite' : 'The second sprite');
+    borrowed = `Done. It is now your ${who === 'player' ? 'player' : 'second sprite'}. Change it on the Sprites tab. It is listed under Where things came from on the Share tab.`;
   }
 
   function useScreen() {
@@ -110,7 +121,8 @@
       who.startX = nearest.x;
       who.startY = nearest.y;
     }
-    borrowed = 'Done. It is now your screen. Change it on the Screen tab.';
+    credit('learn-screen', 'The background and its colours');
+    borrowed = 'Done. It is now your screen. Change it on the Screen tab. It is listed under Where things came from on the Share tab.';
   }
 
   function undo() {

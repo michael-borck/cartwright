@@ -205,6 +205,54 @@ export interface ShareInfo {
   credits: string;
   /** The picture at the top of the landing page. */
   hero: HeroChoice;
+  /** Where parts of the game came from, recorded as they arrive. The designer can edit or remove each. */
+  sources: Source[];
+  /** How others may use the game. */
+  licence: Licence;
+}
+
+/** One part of the game that came from somewhere else. */
+export interface Source {
+  id: string;
+  /**
+   * What put it there, so a newer copy of the same part replaces the older
+   * one: 'learn-player', 'learn-enemy', 'learn-screen', 'ai-design', 'ai-words'.
+   * Empty for sources the designer added.
+   */
+  key: string;
+  kind: 'cartridge' | 'ai' | 'person';
+  /** What in the game it is, such as "The player sprite". */
+  what: string;
+  /** Where it came from, such as "a cartridge file named river.bin". */
+  from: string;
+  /** The day it was added, as YYYY-MM-DD. */
+  added: string;
+}
+
+export type CodeLicence = 'none' | 'MIT' | 'GPL-3.0-or-later' | 'CC0-1.0';
+export type ArtLicence = 'none' | 'CC-BY-4.0' | 'CC-BY-SA-4.0' | 'CC0-1.0';
+
+/** The program (the cartridge and its code) and the art (pictures, music, words) can have different licences. */
+export interface Licence {
+  code: CodeLicence;
+  art: ArtLicence;
+}
+
+export const CODE_LICENCES: CodeLicence[] = ['none', 'MIT', 'GPL-3.0-or-later', 'CC0-1.0'];
+export const ART_LICENCES: ArtLicence[] = ['none', 'CC-BY-4.0', 'CC-BY-SA-4.0', 'CC0-1.0'];
+
+/** Today's date where the designer is, as YYYY-MM-DD. */
+export function today(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Adds a source, replacing an older one put there the same way. */
+export function addSource(share: ShareInfo, source: Omit<Source, 'id' | 'added'>): void {
+  const entry: Source = { ...source, id: newId(), added: today() };
+  const at = source.key ? share.sources.findIndex((s) => s.key === source.key) : -1;
+  if (at >= 0) share.sources[at] = entry;
+  else share.sources.push(entry);
 }
 
 export type HeroKind = 'still' | 'gif' | 'slideshow' | 'upload';
@@ -224,7 +272,15 @@ export interface HeroChoice {
 export const UPLOAD_LIMIT = 1_500_000;
 
 export function defaultShare(): ShareInfo {
-  return { author: '', tagline: '', description: '', credits: '', hero: { kind: 'still', moment: 0, kenBurns: false, upload: '' } };
+  return {
+    author: '',
+    tagline: '',
+    description: '',
+    credits: '',
+    hero: { kind: 'still', moment: 0, kenBurns: false, upload: '' },
+    sources: [],
+    licence: { code: 'none', art: 'none' },
+  };
 }
 
 export const TRIGGER_TYPES: TriggerType[] = ['touch', 'fire', 'timer', 'no-lives'];

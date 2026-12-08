@@ -15,6 +15,11 @@ import {
   type Detail,
   defaultProject,
   defaultShare,
+  ART_LICENCES,
+  CODE_LICENCES,
+  type ArtLicence,
+  type CodeLicence,
+  type Source,
   HERO_KINDS,
   UPLOAD_LIMIT,
   type HeroChoice,
@@ -95,7 +100,28 @@ function fitShare(input: unknown): ShareInfo {
     description: text(s.description, 4000),
     credits: text(s.credits, 2000),
     hero: fitHero(s.hero, base.hero),
+    sources: fitSources(s.sources),
+    licence: {
+      code: CODE_LICENCES.includes(s.licence?.code as CodeLicence) ? (s.licence!.code as CodeLicence) : 'none',
+      art: ART_LICENCES.includes(s.licence?.art as ArtLicence) ? (s.licence!.art as ArtLicence) : 'none',
+    },
   };
+}
+
+function fitSources(input: unknown): Source[] {
+  if (!Array.isArray(input)) return [];
+  const text = (value: unknown, max: number) => (typeof value === 'string' ? value.slice(0, max) : '');
+  return input
+    .filter((s): s is Partial<Source> => !!s && typeof s === 'object')
+    .slice(0, 50)
+    .map((s) => ({
+      id: text(s.id, 40) || newId(),
+      key: text(s.key, 40),
+      kind: s.kind === 'cartridge' || s.kind === 'ai' ? s.kind : 'person',
+      what: text(s.what, 200),
+      from: text(s.from, 300),
+      added: text(s.added, 10),
+    }));
 }
 
 function fitHero(input: unknown, base: HeroChoice): HeroChoice {
