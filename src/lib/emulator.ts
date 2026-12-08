@@ -44,6 +44,26 @@ export class Emulator {
     await this.stellerator.reset();
   }
 
+  /** Holds the console's Reset or Select switch down (true) or lets it go (false). */
+  press(which: 'reset' | 'select', down: boolean): void {
+    const panel = this.stellerator.getControlPanel();
+    (which === 'reset' ? panel.reset() : panel.select()).toggle(down);
+  }
+
+  /**
+   * Sets a difficulty switch. "A" is the harder setting, "B" the easier one.
+   * The emulator's switch reads true for B.
+   */
+  setDifficulty(player: 0 | 1, setting: 'A' | 'B'): void {
+    const panel = this.stellerator.getControlPanel();
+    (player === 0 ? panel.difficultyPlayer1() : panel.difficultyPlayer2()).toggle(setting === 'B');
+  }
+
+  difficulty(player: 0 | 1): 'A' | 'B' {
+    const panel = this.stellerator.getControlPanel();
+    return (player === 0 ? panel.difficultyPlayer1() : panel.difficultyPlayer2()).read() ? 'B' : 'A';
+  }
+
   resize(): void {
     this.stellerator.resize();
   }

@@ -116,6 +116,8 @@
         <tr><th scope="row">Arrow keys</th><td>The joystick</td></tr>
         <tr><th scope="row">Space</th><td>The fire button</td></tr>
         <tr><th scope="row">Restart, at the top</th><td>Builds the game again and starts it from the beginning</td></tr>
+        <tr><th scope="row">Reset and Select, under the screen</th><td>The console's two springy switches. Hold the button down to hold the switch down. Most games start again on Reset, and many use Select to choose a game or a setting.</td></tr>
+        <tr><th scope="row">Left and right difficulty, under the screen</th><td>The console's two difficulty switches. A is the harder setting and B the easier one. Each game decides what they change, and many ignore them.</td></tr>
       </tbody>
     </table>
     <p class="muted">The keys reach the game only after you click its screen. An orange outline shows that it is listening.</p>
@@ -252,6 +254,35 @@
         {/each}
       </tbody>
     </table>
+  {:else if current === 'limits'}
+    <p>
+      The Sprites, Screen and Rules tabs make one kind of game well. Here is what they cannot make yet. The
+      Code tab can do all of it, because there you write the program yourself.
+    </p>
+    <h3>Pictures</h3>
+    <ul>
+      <li>Two sprites: the player and one other. No crowds of enemies, no bullets.</li>
+      <li>Each sprite is one colour and one picture. It does not animate.</li>
+      <li>The background is {PLAYFIELD_WIDTH} by {PLAYFIELD_HEIGHT} blocks in one colour, and it never changes during the game.</li>
+      <li>One screen. No rooms to walk between and no scrolling.</li>
+    </ul>
+    <h3>Rules</h3>
+    <ul>
+      <li>Four kinds of "When": touching the second sprite, the fire button, time passing, and running out of lives.</li>
+      <li>No "When the score reaches...", "When a sprite touches a wall" or "When the player reaches a place".</li>
+      <li>Nothing to shoot with, and no way to change speed or colour during the game.</li>
+    </ul>
+    <h3>The rest of the game</h3>
+    <ul>
+      <li>No title screen. The game starts as soon as the cartridge does.</li>
+      <li>One player, on the left joystick. The difficulty switches do nothing.</li>
+      <li>One tune, and it plays through the whole game.</li>
+      <li>American (NTSC) televisions only. A European (PAL) set shows the wrong colours and runs slower.</li>
+    </ul>
+    <p class="muted">
+      Some of this is the console and can never change; <button type="button" class="more" onclick={() => (section = 'machine')}>Why the 2600 is like this</button>
+      explains which. The rest is Cartwright still growing.
+    </p>
   {:else if current === 'music'}
     <p>
       The Music tab is a grid for drawing tunes. Time runs from left to right, and higher notes are

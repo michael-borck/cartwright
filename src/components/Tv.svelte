@@ -9,6 +9,10 @@
   let emulator: Emulator | null = null;
   let running = $state(false);
   let focused = $state(false);
+  // The difficulty switches, kept here because the emulator sets them back to B
+  // each time a game starts.
+  let left = $state<'A' | 'B'>('B');
+  let right = $state<'A' | 'B'>('B');
 
   onMount(() => {
     emulator = new Emulator(canvas, screen);
@@ -23,6 +27,8 @@
   export async function play(rom: Uint8Array) {
     if (!emulator) throw new Error('The emulator is not ready yet.');
     await emulator.play(rom);
+    emulator.setDifficulty(0, left);
+    emulator.setDifficulty(1, right);
     running = true;
     emulator.resize();
     screen.focus();
@@ -32,6 +38,19 @@
   export async function stop() {
     await emulator?.stop();
     running = false;
+  }
+
+  /** Reset and Select spring back, so they are held only while the button is down. */
+  function hold(which: 'reset' | 'select', down: boolean) {
+    emulator?.press(which, down);
+    if (!down) screen.focus();
+  }
+
+  function setSwitch(player: 0 | 1, setting: 'A' | 'B') {
+    if (player === 0) left = setting;
+    else right = setting;
+    emulator?.setDifficulty(player, setting);
+    screen.focus();
   }
 
   export async function reset() {
@@ -60,7 +79,69 @@
   {/if}
 </div>
 
+<div class="switches" aria-label="Console switches">
+  {#each ['reset', 'select'] as const as which}
+    <button
+      type="button"
+      class="small"
+      disabled={!running}
+      onpointerdown={() => hold(which, true)}
+      onpointerup={() => hold(which, false)}
+      onpointerleave={() => hold(which, false)}
+      onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && hold(which, true)}
+      onkeyup={() => hold(which, false)}
+      title={which === 'reset' ? 'The console\'s Reset switch: most games start again' : 'The console\'s Select switch: many games use it to choose a game or a setting'}
+    >
+      {which === 'reset' ? 'Reset' : 'Select'}
+    </button>
+  {/each}
+  {#each [0, 1] as const as player}
+    {@const value = player === 0 ? left : right}
+    <span class="difficulty" role="radiogroup" aria-label={player === 0 ? 'Left difficulty switch' : 'Right difficulty switch'}>
+      <span class="label">{player === 0 ? 'Left' : 'Right'} difficulty</span>
+      {#each ['A', 'B'] as const as setting}
+        <button
+          type="button"
+          role="radio"
+          class="small"
+          class:on={value === setting}
+          aria-checked={value === setting}
+          disabled={!running}
+          onclick={() => setSwitch(player, setting)}
+          title={setting === 'A' ? 'A: the harder setting' : 'B: the easier setting'}
+        >
+          {setting}
+        </button>
+      {/each}
+    </span>
+  {/each}
+</div>
+
 <style>
+  .switches {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    font-size: 13px;
+  }
+  .difficulty {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .difficulty .label {
+    color: var(--text-muted);
+    margin-right: 2px;
+  }
+  .difficulty button {
+    min-width: 30px;
+  }
+  .difficulty button.on {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-text);
+  }
   .tv {
     position: relative;
     aspect-ratio: 4 / 3;
