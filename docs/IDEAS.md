@@ -3,7 +3,7 @@
 Notes on things we discussed and decided to leave for later, with the reasons,
 so they can be picked up again without redoing the thinking.
 
-Last updated: 2026-11-29 (what Cartwright says and does when a game will not fit).
+Last updated: 2026-12-09 (the roadmap after Stage 1).
 
 ## Direction (decided 28 November 2026)
 
@@ -38,6 +38,60 @@ What follows from it:
 5. A debugger for the Code tab.
 6. MCP server.
 7. Revisit the visual engine only when a specific game idea won't fit.
+
+## Roadmap after Stage 1 (decided 9 December 2026)
+
+Stage 1 is done: console switch buttons, a limits page, a title screen
+with a menu, music on the title, the fine background, and the
+from-scratch tutorial. In order from here:
+
+1. **Share a game.** Two exports, both one HTML file with the emulator and
+   the cartridge inside, so they work from an email attachment, a USB stick
+   or any web host, with nothing to install:
+   - *Play page*: just the game screen, the controls, and the console
+     buttons.
+   - *Landing page*: a hero (title, one line, a picture from the real
+     game), Play in the browser, Download ROM, a description, how to play,
+     and credits. The description is written by the designer, or drafted
+     by the AI helper from the game's facts. An animated GIF recorded from
+     real play comes later.
+2. **Credits that follow the game.** When something comes from another
+   cartridge in the Learn tab (a screen or a sprite), the project records
+   where it came from. Exports carry a credits section. Using parts of a
+   commercial game shows a plain warning about copyright before export,
+   but never blocks it: the decision is the designer's.
+3. **More rule choices, still no language.** Rules stay "When ... then ...",
+   each blank a dropdown that lists only what makes sense in this design
+   (as "lose a life" already disappears from "when lives run out"). For
+   example "when the player touches *the Ghost*" lists the sprites that
+   exist; "play *the tune*" appears only if there is one. New choices
+   planned: when the score reaches a number, when a sprite touches a wall,
+   when the player reaches a place; change speed, next screen, something
+   to shoot.
+   The line not to cross: no variables, no rules inside rules, no loops.
+   A game that needs those has outgrown the cards, and the Code tab is the
+   next step, starting from the batari Basic the cards made.
+4. **AI levels.** One setting: Off, Suggest (proposes a change you accept
+   or not), Build (today's helper: a whole game from a description), and
+   Tutor. The AI only ever writes Cartwright's own project format for the
+   visual side, so what it builds always works.
+5. **Tutor.** For batari Basic or assembly. It reads the program open in
+   the Code tab, asks the learner to try something rather than writing it
+   for them, and uses the build and the timing check to say whether it
+   worked. Grounded in reference material, so its 2600 facts are right.
+   The Learn tab gains "describe this game's design" for inspiration.
+6. **Squeeze: find bytes and cycles.** A Code tab mode that shows where the
+   cartridge space and the time each frame go, and suggests savings, with
+   the AI if one is chosen. It does not mean leaving batari Basic: bB
+   already compiles to assembly, so the way past its limits is a one-way
+   "continue in assembly" that opens the generated assembly as your own
+   program. The visual side keeps generating bB.
+7. **Stage 2: Cartwright's own display code** for higher resolution, when
+   a game needs more than the fine background gives.
+
+Learned from Scratch, and kept: blocks that cannot be put together wrong
+(our cards), instant play, a low floor and a high ceiling (the Code tab),
+and sharing with credit (items 1 and 2).
 
 ## When it will not fit
 
@@ -464,3 +518,88 @@ The closest existing tool. Its original code is MIT, but work since October
 2026 is under the PolyForm Shield licence, which forbids building a competing
 product from it. Cartwright shares no code with it. Contacting its current
 developer about collaborating is still an option.
+
+## Demo mode
+
+Suggested 2026-12-01, not decided. A way to make a demo, in the demoscene
+sense, without writing 6502: a timeline of parts, each part an effect
+(colour bars, a playfield pattern, a 48-pixel logo, scrolling text), with
+the person choosing colours, timing and words.
+
+- Each effect is a kernel written once and proven to keep 262 lines, the
+  Lockstep way (`../lockstep`). The person changes only its data, so the
+  timing cannot break.
+- The parts are joined on one cartridge using the bankswitching of the
+  console's own time: F8, F6 or F4, with a Superchip if needed. No ARM.
+  That is the line drawn in `../atari-demo-ideas.md`.
+- Music comes from TIATracker songs rather than a new tracker. Its player
+  is Apache 2.0.
+- The Learn tab could show its working: click a line of the picture and
+  see which writes made it and why.
+
+Who it is for: learners, and anyone who wants their name scrolling on a
+real 2600. Sceners write their own code and would not use it. A demo made
+from stock parts will not win a compo.
+
+The cost: visual games go through batari Basic today. This needs assembly
+kernels spread over several banks, which Cartwright does not generate yet.
+
+Nearest existing tools: SvOlli's fridgegrid (for demo coders, not
+beginners), Atari Background Builder (playfield and 48-pixel screens),
+TIATracker (music).
+
+## Print tab: label, manual, box and poster
+
+Suggested 2026-12-06, not decided. A tab that makes the things that came
+with a cartridge in a shop: the label, the end label, the box front and
+back, a folded manual and a poster. Each comes out as a PNG and a page or
+PDF to print.
+
+The rule that shapes it comes from the studio's own games: image models
+cannot spell (`../wake-diver/art/README.md`). Paintings are made with no
+lettering, and Cartwright sets all the type itself.
+
+What already exists to learn from:
+
+- `../wake-diver/tools/compose_box.py` (box front, adapted from Deep Six's
+  shared one), `compose_print.py` (labels and box back), `chart_poster.py`
+  and `manual_pictures.py`.
+- `../please-go-on/downloads/`: a full print kit (label, end label, box
+  front and back, poster) as PNG and PDF.
+- Stella's Evolution's `site/compose_box.py`, the same layout across four
+  boxes.
+
+Phases, each useful without the next:
+
+1. **From the game's facts, no AI.** Cartwright knows the name, sprites,
+   colours, rule cards, score, lives and controls, so it can write the
+   manual's how to play, controls and scoring from them. A manual written
+   from the rule cards cannot promise a feature the game does not have.
+   The box back uses the game's own sprites, blown up with scanlines, and
+   screenshots taken from the emulator.
+2. **Upload a painting.** The box front and labels set the title bands,
+   tagline and coloured rules over it, in `compose_box.py`'s layout redone
+   for a browser canvas, so Cartwright boxes look like the studio's.
+3. **AI for words.** The AI helper's providers (Claude, or anything in the
+   OpenAI chat format) draft a tagline, a box blurb and a story page. They
+   are given the facts from phase 1 and asked for flavour, not mechanics.
+4. **AI for pictures.** Needs an image model, which a Claude key does not
+   give. OpenAI's image API or an image model on OpenRouter works from the
+   browser. A local Stable Diffusion server (SwarmUI, ComfyUI) works from
+   the desktop app, which can make the request where a browser would block
+   it. The prompt always asks for no text, as the studio's `limn` prompts
+   do.
+
+Also:
+
+- **Provenance.** When AI made the art or the words, the manual's credits
+  say so, following the provenance card in *Design the Game, Direct the
+  AI* (Appendix D).
+- **Sizes.** Take the label and box sizes from the studio's scripts and
+  check them against a real cartridge and box before calling them right.
+- **Other people's art.** The same note as the Learn tab: a game shared
+  with someone else's pictures needs their permission.
+
+The cost: a canvas layout engine for type over pictures, and a print path
+(PDF or a print stylesheet) in both the browser and the desktop app.
+Phase 4 adds a new kind of provider and costs users money per picture.

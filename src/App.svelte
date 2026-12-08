@@ -3,6 +3,7 @@
   import Assistant from './components/Assistant.svelte';
   import Guide from './components/Guide.svelte';
   import Help from './components/Help.svelte';
+  import ShareTab from './components/ShareTab.svelte';
   import Learn from './components/Learn.svelte';
   import MusicTab from './components/MusicTab.svelte';
   import ColorPicker from './components/ColorPicker.svelte';
@@ -25,7 +26,7 @@
   let project = $state(loadProject());
   let tv: Tv;
 
-  type Tab = 'sprites' | 'screen' | 'title' | 'rules' | 'music' | 'code' | 'ai' | 'learn' | 'help';
+  type Tab = 'sprites' | 'screen' | 'title' | 'rules' | 'music' | 'code' | 'ai' | 'learn' | 'share' | 'help';
   const TABS: { id: Tab; label: string }[] = [
     { id: 'sprites', label: 'Sprites' },
     { id: 'screen', label: 'Screen' },
@@ -35,6 +36,7 @@
     { id: 'code', label: 'Code' },
     { id: 'ai', label: 'AI helper' },
     { id: 'learn', label: 'Learn' },
+    { id: 'share', label: 'Share' },
     { id: 'help', label: 'Help' },
   ];
   const TAB_KEY = 'cartwright.tab';
@@ -499,6 +501,11 @@
       <div class="panel">
         <h2>Learn from a cartridge</h2>
         <Learn bind:project onplay={playRom} {buildMine} />
+      </div>
+    {:else if tab === 'share'}
+      <div class="panel">
+        <h2>Share your game</h2>
+        <ShareTab bind:project {buildMine} />
       </div>
     {:else if tab === 'ai'}
       <div class="panel">

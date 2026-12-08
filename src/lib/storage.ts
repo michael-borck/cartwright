@@ -14,7 +14,9 @@ import {
   titlePictureHeight,
   type Detail,
   defaultProject,
+  defaultShare,
   defaultTitle,
+  type ShareInfo,
   type TitleScreen,
   newId,
   type Action,
@@ -77,6 +79,20 @@ function fitTitle(input: unknown, detail: Detail): TitleScreen {
   };
 }
 
+/** The Share tab's words from a file, each cut to a sensible length. */
+function fitShare(input: unknown): ShareInfo {
+  const base = defaultShare();
+  if (!input || typeof input !== 'object') return base;
+  const s = input as Partial<ShareInfo>;
+  const text = (value: unknown, max: number) => (typeof value === 'string' ? value.slice(0, max) : '');
+  return {
+    author: text(s.author, 80),
+    tagline: text(s.tagline, 120),
+    description: text(s.description, 4000),
+    credits: text(s.credits, 2000),
+  };
+}
+
 /**
  * Makes any loaded (or default) project safe for the editors. Projects saved
  * by the first version (schema 1) had no second sprite or rules; they keep
@@ -100,6 +116,7 @@ export function normalize(input: Partial<Project> | null | undefined): Project {
   p.song = normalizeSong(input?.song);
   p.playSong = input?.playSong === true;
   p.title = fitTitle(input?.title, p.detail);
+  p.share = fitShare(input?.share);
   if (old) {
     p.enemy.enabled = false;
     p.rules = [];

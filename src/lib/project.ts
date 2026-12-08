@@ -189,6 +189,24 @@ export interface Project {
   /** When true, the game plays the tune while it runs. */
   playSong: boolean;
   title: TitleScreen;
+  /** Words for the pages made on the Share tab. */
+  share: ShareInfo;
+}
+
+/** What a shared game's page says about it, besides what the game itself shows. */
+export interface ShareInfo {
+  /** Who made it, as it should appear on the page. */
+  author: string;
+  /** One line under the name. */
+  tagline: string;
+  /** A paragraph or two about the game. Blank lines start new paragraphs. */
+  description: string;
+  /** Thanks and sources, one per line. */
+  credits: string;
+}
+
+export function defaultShare(): ShareInfo {
+  return { author: '', tagline: '', description: '', credits: '' };
 }
 
 export const TRIGGER_TYPES: TriggerType[] = ['touch', 'fire', 'timer', 'no-lives'];
@@ -342,6 +360,7 @@ X.XX.XX.`),
     song: defaultSong(),
     playSong: false,
     title: defaultTitle(),
+    share: defaultShare(),
   };
 }
 

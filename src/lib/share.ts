@@ -1,0 +1,236 @@
+// Shared game pages: one HTML file with the emulator and the cartridge inside,
+// so a game can be sent by email or put on any web host and played with
+// nothing installed. A play page is just the game; a landing page adds a
+// picture, a description, how to play, a download and credits.
+import type { Action, Project, Rule } from './project';
+
+export interface SharedGame {
+  project: Project;
+  rom: Uint8Array;
+  /** The player script from scripts/player.mjs. */
+  player: string;
+  /** A picture of the game as a PNG data URL, for the landing page. */
+  picture?: string;
+}
+
+/** The name to show for a game. */
+export function gameName(project: Project): string {
+  return project.name.trim() || 'My Atari game';
+}
+
+/** How the game plays, as plain sentences taken from the design itself. */
+export function howToPlay(project: Project): string[] {
+  const other = project.enemy.name.trim() || 'the other sprite';
+  const lines: string[] = [];
+  if (project.title.enabled) {
+    lines.push('The game opens on its title screen. Push up and down to choose a line of the menu, left and right to change it, and press fire to start.');
+  }
+  lines.push('Move with the joystick.' + (project.solidWalls ? ' The walls stop you.' : ''));
+  if (project.enemy.enabled && project.enemy.behavior !== 'still') {
+    const moves: Record<typeof project.enemy.behavior, string> = {
+      chase: `${cap(other)} chases you.`,
+      'patrol-h': `${cap(other)} goes back and forth.`,
+      'patrol-v': `${cap(other)} goes up and down.`,
+    };
+    const line = moves[project.enemy.behavior];
+    if (line) lines.push(line);
+  }
+  if (project.lives > 0) lines.push(`You start with ${project.lives} ${project.lives === 1 ? 'life' : 'lives'}.`);
+  for (const rule of project.rules) {
+    const line = ruleSentence(rule, other);
+    if (line) lines.push(line);
+  }
+  return lines;
+}
+
+function cap(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function ruleSentence(rule: Rule, other: string): string {
+  const when = {
+    touch: `When you touch ${other}`,
+    fire: 'When you press fire',
+    timer: rule.when.seconds === 1 ? 'Every second' : `Every ${rule.when.seconds} seconds`,
+    'no-lives': 'When your lives run out',
+  }[rule.when.type];
+  const what = (a: Action) =>
+    ({
+      score: `you score ${a.points} ${a.points === 1 ? 'point' : 'points'}`,
+      'lose-life': 'you lose a life',
+      'player-home': 'you go back to the start',
+      'enemy-home': `${other} goes back to its start`,
+      'enemy-random': `${other} jumps somewhere new`,
+      sound: '',
+      'game-over': 'the game ends',
+    })[a.type];
+  // Sounds are part of the fun, not the rules, so they are left out.
+  const parts = rule.then.map(what).filter(Boolean);
+  if (!parts.length) return '';
+  const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+  return `${when}, ${list}.`;
+}
+
+export const KEYS = 'Click the game screen first. Arrow keys move, Space is the fire button.';
+
+/** Text made safe to put in HTML. */
+export function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+}
+
+function base64(bytes: Uint8Array): string {
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(text);
+}
+
+/** A file name made from the game's name. */
+export function fileStem(project: Project): string {
+  return gameName(project).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'game';
+}
+
+function scripts(game: SharedGame): string {
+  // "<" is escaped inside both scripts so nothing in them can end the tag early.
+  const data = JSON.stringify({ name: gameName(game.project), rom: base64(game.rom) }).replace(/</g, '\\u003c');
+  const player = game.player.replace(/<\/script/gi, '<\\/script');
+  return `<script type="application/json" id="cartwright-game">${data}</script>\n<script>${player}</script>`;
+}
+
+const CSS = `
+:root { color-scheme: dark; --bg: #16130f; --panel: #221d17; --text: #f1e9dc; --muted: #b3a690; --accent: #f08a24; --border: #3b3228; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 32px 20px 48px; }
+h1 { font-size: 40px; line-height: 1.1; margin: 0 0 6px; letter-spacing: -0.01em; }
+h2 { font-size: 20px; margin: 36px 0 8px; }
+.tagline { font-size: 19px; color: var(--muted); margin: 0 0 4px; }
+.by { color: var(--muted); margin: 0 0 20px; font-size: 14px; }
+#tv { position: relative; width: 100%; aspect-ratio: 4 / 3; background: #000; border-radius: 10px; overflow: hidden; outline: none; border: 2px solid var(--border); }
+#tv.focused { border-color: var(--accent); }
+#tv canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#tv .poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+#tv .start { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+#tv.running .poster, #tv.running .start { display: none; }
+#tv[data-error]::after { content: attr(data-error); position: absolute; inset: auto 0 0; padding: 10px; background: #000c; color: #fff; }
+button, .button { font: inherit; font-size: 15px; padding: 9px 16px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); color: var(--text); cursor: pointer; text-decoration: none; display: inline-block; }
+.primary { background: var(--accent); border-color: var(--accent); color: #1b1207; font-weight: 600; }
+.start { font-size: 20px; padding: 12px 26px; box-shadow: 0 4px 24px #000a; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 0; }
+.switches { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+.switches button { font-size: 13px; padding: 6px 12px; }
+.keys { color: var(--muted); font-size: 14px; margin: 10px 0 0; }
+ul { padding-left: 22px; }
+li { margin: 4px 0; }
+footer { margin-top: 40px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--border); padding-top: 14px; }
+a { color: var(--accent); }
+`;
+
+function head(title: string, description = ''): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(title)}</title>
+${description ? `<meta name="description" content="${escapeHtml(description)}">\n` : ''}<meta name="generator" content="Cartwright">
+<style>${CSS}</style>
+</head>`;
+}
+
+function tv(name: string, picture?: string, play = '&#9654; Play'): string {
+  return `<div id="tv" tabindex="0" role="application" aria-label="${escapeHtml(name)}: the game screen. Click it, then use the arrow keys and Space.">
+  <canvas></canvas>
+  ${picture ? `<img class="poster" src="${picture}" alt="A screen from ${escapeHtml(name)}">` : ''}
+  <button type="button" class="primary start" data-start>${play}</button>
+</div>
+<div class="switches" aria-label="Console switches">
+  <button type="button" data-hold="reset" title="Starts the game again">Reset</button>
+  <button type="button" data-hold="select" title="Some games use it to choose a game">Select</button>
+  <button type="button" data-difficulty="0" title="A is harder, B easier">Left difficulty <b>B</b></button>
+  <button type="button" data-difficulty="1" title="A is harder, B easier">Right difficulty <b>B</b></button>
+</div>
+<p class="keys">${escapeHtml(KEYS)}</p>`;
+}
+
+const MADE_WITH = 'Made with Cartwright, an Atari 2600 game maker. The emulator is 6502.ts by Christian Speckner (MIT licence); its notice and those of the parts it uses are in this page\'s source.';
+
+/** Just the game: a screen, the console switches and the keys. */
+export function playPage(game: SharedGame): string {
+  const name = gameName(game.project);
+  return `${head(name)}
+<body>
+<main>
+<h1>${escapeHtml(name)}</h1>
+${tv(name)}
+<footer>${escapeHtml(MADE_WITH)}</footer>
+</main>
+${scripts(game)}
+</body>
+</html>
+`;
+}
+
+function paragraphs(text: string): string {
+  return text
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`)
+    .join('\n');
+}
+
+/** A page about the game: picture, play, download, description, how to play, credits. */
+export function landingPage(game: SharedGame): string {
+  const { project } = game;
+  const name = gameName(project);
+  const { author, tagline, description, credits } = project.share;
+  const rom = `data:application/octet-stream;base64,${base64(game.rom)}`;
+  const creditLines = credits.split('\n').map((l) => l.trim()).filter(Boolean);
+  return `${head(name, tagline)}
+<body>
+<main>
+<h1>${escapeHtml(name)}</h1>
+${tagline.trim() ? `<p class="tagline">${escapeHtml(tagline.trim())}</p>` : ''}
+${author.trim() ? `<p class="by">By ${escapeHtml(author.trim())}</p>` : '<p class="by">A game for the Atari 2600</p>'}
+${tv(name, game.picture, '&#9654; Play in the browser')}
+<div class="actions">
+  <a class="button" href="${rom}" download="${fileStem(project)}.bin">Download the cartridge (.bin)</a>
+</div>
+${description.trim() ? `<h2>About the game</h2>\n${paragraphs(description)}` : ''}
+<h2>How to play</h2>
+<ul>
+${howToPlay(project).map((l) => `  <li>${escapeHtml(l)}</li>`).join('\n')}
+</ul>
+<h2>On a real console or in Stella</h2>
+<p>The cartridge file (.bin) runs in Stella, the free Atari 2600 emulator, and on a real console with a flash cartridge. In Stella, F2 is the Reset switch (Fn+F2 on a Mac laptop).</p>
+<h2>Credits</h2>
+<ul>
+${creditLines.map((l) => `  <li>${escapeHtml(l)}</li>`).join('\n')}
+  <li>${escapeHtml(MADE_WITH)}</li>
+</ul>
+</main>
+${scripts(game)}
+</body>
+</html>
+`;
+}
+
+/** A game screen as a PNG, twice as wide so the pixels have the TV's shape. */
+export function framePicture(frame: { width: number; height: number; pixels: Uint32Array }): string {
+  const canvas = document.createElement('canvas');
+  canvas.width = frame.width * 2;
+  canvas.height = frame.height;
+  const ctx = canvas.getContext('2d')!;
+  const image = ctx.createImageData(canvas.width, canvas.height);
+  const out = new Uint32Array(image.data.buffer);
+  for (let y = 0; y < frame.height; y++) {
+    for (let x = 0; x < frame.width; x++) {
+      // The emulator writes 0xAABBGGRR, which is RGBA in memory on little-endian machines.
+      const v = frame.pixels[y * frame.width + x] | 0xff000000;
+      out[y * canvas.width + x * 2] = v;
+      out[y * canvas.width + x * 2 + 1] = v;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  return canvas.toDataURL('image/png');
+}

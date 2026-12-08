@@ -1,0 +1,59 @@
+// Shared game pages: what they say, and that nothing in a game's words can break the page.
+import { describe, expect, it } from 'vitest';
+import { defaultProject, newAction } from './project';
+import { escapeHtml, fileStem, howToPlay, landingPage, playPage } from './share';
+
+const rom = new Uint8Array(4096).fill(0xea);
+const player = 'console.log("player"); var s = "</script><b>";';
+
+describe('how to play', () => {
+  it('is written from the design', () => {
+    const p = defaultProject();
+    p.enemy.name = 'the Ghost';
+    p.enemy.behavior = 'chase';
+    p.lives = 3;
+    p.rules = [{ id: 'a', when: { type: 'touch', seconds: 1 }, then: [{ ...newAction('score'), points: 10 }, newAction('enemy-random')] }];
+    const lines = howToPlay(p);
+    expect(lines).toContain('The Ghost chases you.');
+    expect(lines).toContain('You start with 3 lives.');
+    expect(lines).toContain('When you touch the Ghost, you score 10 points and the Ghost jumps somewhere new.');
+  });
+
+  it('mentions the title menu only when there is one', () => {
+    const p = defaultProject();
+    expect(howToPlay(p).join(' ')).not.toMatch(/title screen/);
+    p.title.enabled = true;
+    expect(howToPlay(p)[0]).toMatch(/title screen/);
+  });
+});
+
+describe('the pages', () => {
+  it('keep the game and the player inside one file, safely', () => {
+    const p = defaultProject();
+    p.name = 'Ghost <Hunt>';
+    p.share.description = 'First paragraph.\n\nSecond & last.';
+    p.share.credits = 'Thanks to Sam';
+    const page = landingPage({ project: p, rom, player, picture: 'data:image/png;base64,AAAA' });
+    expect(page).toContain('<title>Ghost &lt;Hunt&gt;</title>');
+    expect(page).toContain('<p>Second &amp; last.</p>');
+    expect(page).toContain('<li>Thanks to Sam</li>');
+    expect(page).toContain(`download="${fileStem(p)}.bin"`);
+    // The only script ends are the two real ones.
+    expect(page.match(/<\/script>/g)).toHaveLength(2);
+    const data = JSON.parse(page.match(/id="cartwright-game">(.*?)<\/script>/)![1]);
+    expect(atob(data.rom).length).toBe(4096);
+    expect(playPage({ project: p, rom, player })).not.toContain('Download');
+  });
+
+  it('escapes every special character', () => {
+    expect(escapeHtml(`<a href="x">'&'</a>`)).toBe('&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
+  });
+});
+
+describe('the AI draft', () => {
+  it('reads the tagline and description from the answer', async () => {
+    const { parseBlurb } = await import('./ai/blurb');
+    expect(parseBlurb('TAGLINE: "Run from the ghost"\nDESCRIPTION:\nOne.\n\nTwo.')).toEqual({ tagline: 'Run from the ghost', description: 'One.\n\nTwo.' });
+    expect(() => parseBlurb('nothing useful')).toThrow();
+  });
+});
