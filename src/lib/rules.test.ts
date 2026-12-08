@@ -1,11 +1,13 @@
 // The newer rule cards, played in a real cartridge: the score reaching a
-// number, bumping into a wall, reaching an edge, gaining a life and a flash.
+// number, bumping into a wall, reaching an edge or the goal, gaining a life,
+// a flash, moving the goal and changing the second sprite's pace.
 import { describe, expect, it } from 'vitest';
 import { generate } from './codegen';
 import { compile } from './compile-core';
 import { findColor, startHeadless, NTSC_SCANLINES, type HeadlessGame } from './headless';
 import { designToProject, projectToDesign } from './design';
 import { pixelValue } from './palette';
+import { normalize } from './storage';
 import {
   defaultProject,
   emptyRows,
@@ -159,6 +161,87 @@ describe('new steps', () => {
     game.releaseAll();
     game.runFrames(10);
     expect(wide(game)).toBe(false);
+  });
+});
+
+describe('when the player reaches the goal', () => {
+  for (const detail of ['standard', 'fine'] as const) {
+    it(`runs once per touch, and the goal can move (${detail} background)`, async () => {
+      const p = room();
+      p.detail = detail;
+      p.playfield = emptyRows(PLAYFIELD_WIDTH, geometry(detail).rows);
+      p.goal = { x: 100, y: 50 };
+      p.rules = [rule('place', [act('sound', { sound: 'coin' }), act('goal-random')])];
+      const source = generate(p).source;
+      expect(source).toContain('collision(player0,ball)');
+      const game = await play(p);
+      const start = soundsStarted(game.runFrames(1) && game);
+      // The goal is 40 pixels to the right of the player, on the same rows.
+      game.hold('right');
+      game.runFrames(60);
+      game.releaseAll();
+      game.runFrames(30);
+      expect(soundsStarted(game) - start).toBe(1);
+      keptTime(game);
+    });
+  }
+
+  it('is drawn only when a rule uses it', () => {
+    const p = room();
+    expect(generate(p).source).not.toContain('ballheight');
+    p.rules = [rule('fire', [act('goal-random')])];
+    expect(generate(p).source).toContain('ballheight');
+  });
+
+  it('keeps its place when saved and loaded', () => {
+    const p = room();
+    p.goal = { x: 77, y: 33 };
+    expect(normalize(JSON.parse(JSON.stringify(p))).goal).toEqual({ x: 77, y: 33 });
+  });
+});
+
+describe('faster and slower', () => {
+  it('change the pace a step at a time, within the five paces', async () => {
+    const p = room();
+    p.enemy.enabled = true;
+    p.enemy.behavior = 'patrol-h';
+    p.enemy.pace = 'medium';
+    p.rules = [rule('fire', [act('enemy-faster')])];
+    const game = await play(p);
+    const colour = pixelValue(p.enemy.sprite.color);
+    // How far the second sprite travels in 12 frames, adding up each frame's
+    // step so a bounce off the edge does not cancel out.
+    const travel = () => {
+      let total = 0;
+      let x = findColor(game.runFrames(1), colour)!.minX;
+      for (let i = 0; i < 12; i++) {
+        const next = findColor(game.runFrames(1), colour)!.minX;
+        total += Math.abs(next - x);
+        x = next;
+      }
+      return total;
+    };
+    game.runFrames(5);
+    const medium = travel();
+    for (let i = 0; i < 3; i++) {
+      game.hold('fire');
+      game.runFrames(3);
+      game.releaseAll();
+      game.runFrames(3);
+    }
+    const dash = travel();
+    expect(dash).toBeGreaterThan(medium * 2);
+    keptTime(game);
+  });
+
+  it('are skipped, with a warning, when the second sprite stands still', () => {
+    const p = room();
+    p.enemy.enabled = true;
+    p.enemy.behavior = 'still';
+    p.rules = [rule('fire', [act('enemy-slower')])];
+    const out = generate(p);
+    expect(out.warnings.join(' ')).toMatch(/does not move by itself/);
+    expect(out.source).not.toContain('pacenow');
   });
 });
 

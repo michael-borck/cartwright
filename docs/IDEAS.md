@@ -71,8 +71,10 @@ from-scratch tutorial. In order from here:
    **First batch done 2026-12-09:** when the score reaches a number, when
    the player bumps into a wall, when the player reaches an edge; gain a
    life, flash the screen; and each list offers only what the design can
-   use, with a note on any rule part that will not run. Still to come:
-   reaching a place, change speed, next screen, something to shoot.
+   use, with a note on any rule part that will not run. **Second batch:**
+   a goal (the console's ball) with "reaches the goal" and "move the goal",
+   and "make the second sprite faster / slower". Still to come: something
+   to shoot, next screen.
    The line not to cross: no variables, no rules inside rules, no loops.
    A game that needs those has outgrown the cards, and the Code tab is the
    next step, starting from the batari Basic the cards made.

@@ -118,7 +118,7 @@ export interface Enemy {
   pace: Pace;
 }
 
-export type TriggerType = 'touch' | 'fire' | 'timer' | 'no-lives' | 'score' | 'wall' | 'edge';
+export type TriggerType = 'touch' | 'fire' | 'timer' | 'no-lives' | 'score' | 'wall' | 'edge' | 'place';
 export type Edge = 'top' | 'bottom' | 'left' | 'right';
 export type ActionType =
   | 'score'
@@ -129,7 +129,10 @@ export type ActionType =
   | 'sound'
   | 'game-over'
   | 'gain-life'
-  | 'flash';
+  | 'flash'
+  | 'goal-random'
+  | 'enemy-faster'
+  | 'enemy-slower';
 export type SoundName = 'beep' | 'coin' | 'zap' | 'boom';
 
 /** "When ..." Every field is always present so forms can bind to it. */
@@ -198,6 +201,22 @@ export interface Project {
   title: TitleScreen;
   /** Words for the pages made on the Share tab. */
   share: ShareInfo;
+  /** The goal: a small block the player can reach, used by "reaches the goal" rules. */
+  goal: Goal;
+}
+
+/** Where the goal is, in the same units as a sprite's start (y is its bottom row). */
+export interface Goal {
+  x: number;
+  y: number;
+}
+
+/** The goal is drawn by the console's ball: 4 pixels wide and this many rows tall. */
+export const GOAL_HEIGHT = 8;
+
+/** Does any rule use the goal? Only then is it drawn, and placed on the Screen tab. */
+export function usesGoal(project: Pick<Project, 'rules'>): boolean {
+  return project.rules.some((r) => r.when.type === 'place' || r.then.some((a) => a.type === 'goal-random'));
 }
 
 /** What a shared game's page says about it, besides what the game itself shows. */
@@ -290,7 +309,7 @@ export function defaultShare(): ShareInfo {
   };
 }
 
-export const TRIGGER_TYPES: TriggerType[] = ['touch', 'fire', 'timer', 'score', 'wall', 'edge', 'no-lives'];
+export const TRIGGER_TYPES: TriggerType[] = ['touch', 'fire', 'timer', 'score', 'wall', 'edge', 'place', 'no-lives'];
 export const EDGES: Edge[] = ['top', 'bottom', 'left', 'right'];
 /** Scores a "when the score reaches" rule can wait for. */
 export const SCORE_TARGETS = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000];
@@ -301,6 +320,9 @@ export const ACTION_TYPES: ActionType[] = [
   'enemy-home',
   'enemy-random',
   'gain-life',
+  'enemy-faster',
+  'enemy-slower',
+  'goal-random',
   'flash',
   'sound',
   'game-over',
@@ -338,6 +360,8 @@ export function describeTrigger(trigger: Trigger, enemyName: string): string {
       return 'the player bumps into a wall';
     case 'edge':
       return `the player reaches the ${trigger.edge} edge`;
+    case 'place':
+      return 'the player reaches the goal';
   }
 }
 
@@ -361,6 +385,12 @@ export function describeAction(action: Action, enemyName: string): string {
       return 'gain a life';
     case 'flash':
       return 'flash the screen';
+    case 'goal-random':
+      return 'move the goal to a random place';
+    case 'enemy-faster':
+      return `make ${enemyName} faster`;
+    case 'enemy-slower':
+      return `make ${enemyName} slower`;
   }
 }
 
@@ -457,6 +487,7 @@ X.XX.XX.`),
     playSong: false,
     title: defaultTitle(),
     share: defaultShare(),
+    goal: { x: 121, y: 40 },
   };
 }
 

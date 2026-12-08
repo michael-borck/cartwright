@@ -30,6 +30,7 @@ import {
   type Rule,
   type SoundName,
   type TriggerType,
+  GOAL_HEIGHT,
 } from './project';
 
 export interface DesignColor {
@@ -61,6 +62,8 @@ export interface GameDesign {
   lives: number;
   player: DesignSprite & { speed: number };
   second: DesignSprite & { inGame: boolean; name: string; movement: Behavior; pace: Pace };
+  /** Where the goal block sits, for "place" rules: a column and row of the playfield. */
+  goal: { column: number; row: number };
   rules: {
     when: TriggerType;
     /** Only for the timer trigger. */
@@ -119,6 +122,12 @@ export const DESIGN_SCHEMA = {
       required: ['picture', 'color', 'startColumn', 'startRow', 'inGame', 'name', 'movement', 'pace'],
       additionalProperties: false,
     },
+    goal: {
+      type: 'object',
+      properties: { column: { type: 'integer' }, row: { type: 'integer' } },
+      required: ['column', 'row'],
+      additionalProperties: false,
+    },
     rules: {
       type: 'array',
       items: {
@@ -149,7 +158,7 @@ export const DESIGN_SCHEMA = {
   },
   required: [
     'name', 'explanation', 'backgroundColor', 'wallColor', 'scoreColor', 'playfield',
-    'solidWalls', 'lives', 'player', 'second', 'rules',
+    'solidWalls', 'lives', 'player', 'second', 'goal', 'rules',
   ],
   additionalProperties: false,
 } as const;
@@ -187,6 +196,10 @@ export function projectToDesign(project: Project): GameDesign {
       movement: project.enemy.behavior,
       pace: project.enemy.pace,
     },
+    goal: (() => {
+      const cell = cellForPosition(project.goal.x, project.goal.y, GOAL_HEIGHT);
+      return { column: Math.round(cell.col), row: Math.round(cell.row) };
+    })(),
     rules: project.rules.map((rule) => ({
       when: rule.when.type,
       everySeconds: rule.when.seconds,
@@ -309,6 +322,13 @@ export function designToProject(raw: unknown): DesignResult {
   const second: Loose = isObject(d.second) ? d.second : {};
   const e = sprite(d.second, base.enemy.sprite, 'second sprite');
   let enemyAt = clearOfWalls(e.x, e.y, e.height, 'second sprite');
+  const g: Loose = isObject(d.goal) ? d.goal : {};
+  const goalWant = positionForCell(
+    clamp(int(g.column, 28), 0, PLAYFIELD_WIDTH - 1),
+    clamp(int(g.row, 4), 0, PLAYFIELD_HEIGHT - 1),
+    GOAL_HEIGHT,
+  );
+  const goalAt = clearOfWalls(clamp(goalWant.x, 1, X_MAX), clamp(goalWant.y, GOAL_HEIGHT, Y_MAX), GOAL_HEIGHT, 'goal');
   const enabled = typeof second.inGame === 'boolean' ? second.inGame : true;
   const overlaps =
     Math.abs(enemyAt.x - playerAt.x) < SPRITE_WIDTH + 4 &&
@@ -393,6 +413,7 @@ export function designToProject(raw: unknown): DesignResult {
       pace: oneOf(second.pace, PACES, 'medium'),
     },
     lives,
+    goal: goalAt,
     scoreColor: visible(fromColor(d.scoreColor, base.scoreColor), 'score'),
     rules,
     // A model designs the game, not the music. The caller keeps the person's tune.

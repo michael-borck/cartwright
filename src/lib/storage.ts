@@ -1,6 +1,7 @@
 // Keeps the current project in this browser between visits.
 // Storage can be unavailable (private windows, blocked site data), so every
 // access is wrapped and the app works without it.
+import { X_MAX, yMaxFor } from './codegen';
 import {
   ACTION_TYPES,
   MAX_LIVES,
@@ -9,6 +10,7 @@ import {
   SPRITE_MAX_HEIGHT,
   SPRITE_WIDTH,
   DETAILS,
+  GOAL_HEIGHT,
   EDGES,
   SCORE_TARGETS,
   TRIGGER_TYPES,
@@ -167,6 +169,10 @@ export function normalize(input: Partial<Project> | null | undefined): Project {
   p.playSong = input?.playSong === true;
   p.title = fitTitle(input?.title, p.detail);
   p.share = fitShare(input?.share);
+  p.goal = {
+    x: Math.min(X_MAX, Math.max(1, Math.round(num(input?.goal?.x, base.goal.x)))),
+    y: Math.min(yMaxFor(p.detail), Math.max(GOAL_HEIGHT, Math.round(num(input?.goal?.y, base.goal.y)))),
+  };
   if (old) {
     p.enemy.enabled = false;
     p.rules = [];

@@ -323,10 +323,10 @@
     </ul>
     <h3>Rules</h3>
     <ul>
-      <li>Seven kinds of "When": touching the second sprite, the fire button, time passing, the score reaching a number, bumping into a wall, reaching an edge of the screen, and running out of lives.</li>
-      <li>Only the player sets off walls and edges; the second sprite does not. No "When the player reaches a place" in the middle of the screen yet.</li>
+      <li>Eight kinds of "When": touching the second sprite, the fire button, time passing, the score reaching a number, bumping into a wall, reaching an edge of the screen, reaching the goal, and running out of lives.</li>
+      <li>Only the player sets off walls, edges and the goal; the second sprite does not. There is one goal, a small block in the walls' colour.</li>
       <li>Rules cannot hold numbers of their own or contain other rules. A game that needs that has outgrown the cards: carry on from its batari Basic on the Code tab.</li>
-      <li>Nothing to shoot with, and no way to change speed or colour during the game, apart from a quick flash.</li>
+      <li>Nothing to shoot with yet. Only the second sprite's pace can change during the game, and only the background colour, with a quick flash.</li>
     </ul>
     <h3>The rest of the game</h3>
     <ul>

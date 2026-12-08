@@ -98,6 +98,7 @@ function ruleSentence(rule: Rule, other: string): string {
     score: `When your score reaches ${rule.when.score}`,
     wall: 'When you bump into a wall',
     edge: `When you reach the ${rule.when.edge} of the screen`,
+    place: 'When you reach the goal',
   }[rule.when.type];
   const what = (a: Action) =>
     ({
@@ -109,6 +110,9 @@ function ruleSentence(rule: Rule, other: string): string {
       sound: '',
       'game-over': 'the game ends',
       'gain-life': 'you gain a life',
+      'goal-random': 'the goal moves somewhere new',
+      'enemy-faster': `${other} speeds up`,
+      'enemy-slower': `${other} slows down`,
       flash: '',
     })[a.type];
   // Sounds are part of the fun, not the rules, so they are left out.

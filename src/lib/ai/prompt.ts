@@ -28,6 +28,7 @@ THE SCREEN
 
 THE SPRITES
 - "player": steered with the joystick. "speed" is 1 (slow) to 4 (fast).
+- "goal": a column (0-31) and row of the playfield for a small block in the walls' colour. It is only drawn when a rule uses it ("place" or "goal-random"); keep it out of the walls.
 - "second": the only other moving thing. It can be an enemy, a coin, a key, a goal: the rules decide. "name" is what it is called in the editor (one or two words). "inGame": false removes it.
 - "movement" for the second sprite: "still", "chase" (heads for the player), "patrol-h" (walks left and right between walls), "patrol-v" (up and down). "pace": "slow", "medium" or "fast". A chaser at "medium" is slower than the player at speed 1; "fast" is about as fast.
 - "picture": 1 to 16 rows of exactly 8 characters, "X" for a pixel and "." for empty, top row first. One colour per sprite. Pixels are wider than they are tall, so 8 rows makes a roughly square sprite. Draw a recognisable silhouette and use most of the 8 columns.
@@ -49,6 +50,7 @@ Each rule is {"when": ..., "everySeconds": n, "scoreReaches": n, "edge": ..., "t
 - "score": once a game, when the score first reaches "scoreReaches", one of ${SCORE_TARGETS.join(', ')}. Set "scoreReaches" to 100 for the other triggers.
 - "wall": the player bumps into a wall (only when "solidWalls" is true; counts once per bump).
 - "edge": the player reaches the "edge" of the screen: "top", "bottom", "left" or "right". Set "edge" to "top" for the other triggers.
+- "place": the player reaches the goal, a small block placed at "goal" (counts once per touch).
 - "no-lives": the last life has just been lost.
 Each step is {"do": ..., "points": n, "sound": ...}. "do" is one of:
 - "score": add "points" to the score. Points must be one of ${SCORE_STEPS.join(', ')}.
@@ -60,6 +62,8 @@ Each step is {"do": ..., "points": n, "sound": ...}. "do" is one of:
 - "game-over": the game freezes until fire is pressed, then starts again.
 - "gain-life": one more life, only in a game with lives.
 - "flash": the screen flashes white for a moment.
+- "goal-random": the goal jumps to a random empty place.
+- "enemy-faster" and "enemy-slower": the second sprite's pace goes up or down a step for the rest of the game (only if it moves).
 Always fill in "points" and "sound" even when the step does not use them (use 10 and "beep").
 
 WHAT MAKES IT A GAME
