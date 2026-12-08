@@ -15,6 +15,10 @@ import {
   type Detail,
   defaultProject,
   defaultShare,
+  HERO_KINDS,
+  UPLOAD_LIMIT,
+  type HeroChoice,
+  type HeroKind,
   defaultTitle,
   type ShareInfo,
   type TitleScreen,
@@ -90,6 +94,19 @@ function fitShare(input: unknown): ShareInfo {
     tagline: text(s.tagline, 120),
     description: text(s.description, 4000),
     credits: text(s.credits, 2000),
+    hero: fitHero(s.hero, base.hero),
+  };
+}
+
+function fitHero(input: unknown, base: HeroChoice): HeroChoice {
+  if (!input || typeof input !== 'object') return base;
+  const h = input as Partial<HeroChoice>;
+  const upload = typeof h.upload === 'string' && h.upload.startsWith('data:image/') && h.upload.length <= UPLOAD_LIMIT ? h.upload : '';
+  return {
+    kind: HERO_KINDS.includes(h.kind as HeroKind) ? (h.kind as HeroKind) : base.kind,
+    moment: Math.min(10, Math.max(0, Math.round(num(h.moment, 0)))),
+    kenBurns: h.kenBurns === true,
+    upload,
   };
 }
 

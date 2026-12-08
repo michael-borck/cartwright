@@ -9,8 +9,49 @@ export interface SharedGame {
   rom: Uint8Array;
   /** The player script from scripts/player.mjs. */
   player: string;
-  /** A picture of the game as a PNG data URL, for the landing page. */
-  picture?: string;
+  /** The picture at the top of the landing page. */
+  hero?: Hero;
+}
+
+/** One picture, or several shown in turn, as data URLs. */
+export interface Hero {
+  pictures: string[];
+  /** A slow pan and zoom. */
+  kenBurns: boolean;
+  /** Keep the pixels sharp when scaled, for pictures of the game itself. */
+  pixelated: boolean;
+}
+
+/** Seconds each picture of a slideshow stays up. */
+const SLIDE_SECONDS = 4;
+
+function heroHtml(hero: Hero, name: string): string {
+  const n = hero.pictures.length;
+  const total = n * SLIDE_SECONDS;
+  const css: string[] = [];
+  const animations = (i: number) => {
+    const list: string[] = [];
+    if (n > 1) list.push(`slide ${total}s ${i * SLIDE_SECONDS}s infinite`);
+    if (hero.kenBurns) list.push(n > 1 ? `kenburns ${total}s ${i * SLIDE_SECONDS}s infinite` : 'kenburns 14s ease-in-out infinite alternate');
+    return list.length ? ` style="animation: ${list.join(', ')}"` : '';
+  };
+  if (n > 1) {
+    // Each picture fades in, stays for its turn, and fades out as the next comes in.
+    const share = 100 / n;
+    const fade = Math.min(share / 4, 4);
+    css.push(`@keyframes slide { 0% { opacity: 0 } ${fade.toFixed(2)}% { opacity: 1 } ${share.toFixed(2)}% { opacity: 1 } ${(share + fade).toFixed(2)}% { opacity: 0 } 100% { opacity: 0 } }`);
+    css.push('#tv .poster { opacity: 0 }');
+  }
+  if (hero.kenBurns) {
+    const end = n > 1 ? `${(100 / n + 4).toFixed(2)}%` : '100%';
+    css.push(`@keyframes kenburns { 0% { transform: scale(1) translate(0, 0) } ${end} { transform: scale(1.18) translate(-3%, -2%) } ${n > 1 ? '100% { transform: scale(1.18) translate(-3%, -2%) } ' : ''}}`);
+  }
+  css.push('@media (prefers-reduced-motion: reduce) { #tv .poster { animation: none !important; opacity: 1 } #tv .poster ~ .poster { display: none } }');
+  if (!hero.pixelated) css.push('#tv .poster { image-rendering: auto }');
+  const images = hero.pictures
+    .map((src, i) => `<img class="poster" src="${src}" alt="${i === 0 ? `A picture of ${escapeHtml(name)}` : ''}"${animations(i)}>`)
+    .join('\n  ');
+  return `<style>${css.join('\n')}</style>\n  ${images}`;
 }
 
 /** The name to show for a game. */
@@ -137,10 +178,10 @@ ${description ? `<meta name="description" content="${escapeHtml(description)}">\
 </head>`;
 }
 
-function tv(name: string, picture?: string, play = '&#9654; Play'): string {
+function tv(name: string, hero?: Hero, play = '&#9654; Play'): string {
   return `<div id="tv" tabindex="0" role="application" aria-label="${escapeHtml(name)}: the game screen. Click it, then use the arrow keys and Space.">
   <canvas></canvas>
-  ${picture ? `<img class="poster" src="${picture}" alt="A screen from ${escapeHtml(name)}">` : ''}
+  ${hero?.pictures.length ? heroHtml(hero, name) : ''}
   <button type="button" class="primary start" data-start>${play}</button>
 </div>
 <div class="switches" aria-label="Console switches">
@@ -192,7 +233,7 @@ export function landingPage(game: SharedGame): string {
 <h1>${escapeHtml(name)}</h1>
 ${tagline.trim() ? `<p class="tagline">${escapeHtml(tagline.trim())}</p>` : ''}
 ${author.trim() ? `<p class="by">By ${escapeHtml(author.trim())}</p>` : '<p class="by">A game for the Atari 2600</p>'}
-${tv(name, game.picture, '&#9654; Play in the browser')}
+${tv(name, game.hero, '&#9654; Play in the browser')}
 <div class="actions">
   <a class="button" href="${rom}" download="${fileStem(project)}.bin">Download the cartridge (.bin)</a>
 </div>
@@ -213,24 +254,4 @@ ${scripts(game)}
 </body>
 </html>
 `;
-}
-
-/** A game screen as a PNG, twice as wide so the pixels have the TV's shape. */
-export function framePicture(frame: { width: number; height: number; pixels: Uint32Array }): string {
-  const canvas = document.createElement('canvas');
-  canvas.width = frame.width * 2;
-  canvas.height = frame.height;
-  const ctx = canvas.getContext('2d')!;
-  const image = ctx.createImageData(canvas.width, canvas.height);
-  const out = new Uint32Array(image.data.buffer);
-  for (let y = 0; y < frame.height; y++) {
-    for (let x = 0; x < frame.width; x++) {
-      // The emulator writes 0xAABBGGRR, which is RGBA in memory on little-endian machines.
-      const v = frame.pixels[y * frame.width + x] | 0xff000000;
-      out[y * canvas.width + x * 2] = v;
-      out[y * canvas.width + x * 2 + 1] = v;
-    }
-  }
-  ctx.putImageData(image, 0, 0);
-  return canvas.toDataURL('image/png');
 }

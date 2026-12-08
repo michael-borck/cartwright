@@ -203,10 +203,28 @@ export interface ShareInfo {
   description: string;
   /** Thanks and sources, one per line. */
   credits: string;
+  /** The picture at the top of the landing page. */
+  hero: HeroChoice;
 }
 
+export type HeroKind = 'still' | 'gif' | 'slideshow' | 'upload';
+export const HERO_KINDS: HeroKind[] = ['still', 'gif', 'slideshow', 'upload'];
+
+export interface HeroChoice {
+  kind: HeroKind;
+  /** Which moment, for a still. */
+  moment: number;
+  /** A slow pan and zoom over a still, a slideshow or an uploaded picture. */
+  kenBurns: boolean;
+  /** The uploaded picture as a data URL, or empty. */
+  upload: string;
+}
+
+/** The largest uploaded picture kept, as a data URL, so projects stay small enough to save. */
+export const UPLOAD_LIMIT = 1_500_000;
+
 export function defaultShare(): ShareInfo {
-  return { author: '', tagline: '', description: '', credits: '' };
+  return { author: '', tagline: '', description: '', credits: '', hero: { kind: 'still', moment: 0, kenBurns: false, upload: '' } };
 }
 
 export const TRIGGER_TYPES: TriggerType[] = ['touch', 'fire', 'timer', 'no-lives'];

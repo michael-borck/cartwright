@@ -274,7 +274,7 @@
     </p>
     <ul>
       <li><strong>Play page</strong> is just the game screen, the console switches and the keys.</li>
-      <li><strong>Landing page</strong> adds a picture taken from your game, a download of the cartridge, your tagline and description, how to play (written from your design) and credits. The AI helper can draft the tagline and description.</li>
+      <li><strong>Landing page</strong> adds a picture at the top (a moment from your game, three seconds of play as a moving GIF, a slideshow of moments, or a picture of your own, with an optional slow pan and zoom), a download of the cartridge, your tagline and description, how to play (written from your design) and credits. The AI helper can draft the tagline and description.</li>
     </ul>
     <p class="muted">
       To put a page on the web, upload the one file: on GitHub Pages name it index.html; on itch.io, zip it
