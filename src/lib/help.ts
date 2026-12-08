@@ -18,7 +18,10 @@ export interface GuideStep {
   tab?: GuideTab;
 }
 
-/** The walkthrough. It assumes the starter game, where a ghost chases the player. */
+/** The two walkthroughs: change the starter game, or build one from a blank project. */
+export type GuideId = 'starter' | 'scratch';
+
+/** The first walkthrough. It assumes the starter game, where a ghost chases the player. */
 export const GUIDE_STEPS: GuideStep[] = [
   {
     title: 'Play the starter game',
@@ -74,6 +77,81 @@ export const GUIDE_STEPS: GuideStep[] = [
     ],
   },
 ];
+
+/**
+ * The second walkthrough. It starts from blankProject() and builds a coin
+ * game: grab the coin as many times as you can before 30 seconds run out.
+ */
+export const SCRATCH_STEPS: GuideStep[] = [
+  {
+    title: 'Draw your player',
+    tab: 'sprites',
+    text: [
+      'Your project is now empty: no sprites, no walls, no rules. Step by step you will build a small game from nothing. The player grabs a coin as many times as they can before 30 seconds run out.',
+      'Draw your player in the Player grid. Click a square to switch it on, or drag to paint several. Six to eight rows is plenty. Pick a colour beside the grid.',
+    ],
+  },
+  {
+    title: 'Try it out',
+    tab: 'sprites',
+    text: [
+      'Press Play at the top of the page, click the game screen, and steer with the arrow keys. There is no game yet, only someone walking about.',
+      'Too slow? Move the Speed slider to 2. From now on the game restarts by itself about half a second after each change.',
+    ],
+  },
+  {
+    title: 'Make a coin',
+    tab: 'sprites',
+    text: [
+      'Scroll down to the second sprite and tick In the game. Draw a coin in its grid. It starts out yellow.',
+      'Type Coin in the Name box. The rule cards will call it that. Leave How it moves on Stays still for now.',
+    ],
+  },
+  {
+    title: 'Build the room',
+    tab: 'screen',
+    text: [
+      'Press Add border to put a wall round the edge, then click or drag to add a few blocks inside. Tick Walls are solid so that nobody walks through them. Pick colours for the walls and the background.',
+      'Choose Place player and click a block to set where the player starts. Do the same with Place Coin.',
+    ],
+  },
+  {
+    title: 'Score a point',
+    tab: 'rules',
+    text: [
+      'Press Add a rule. The new card already says "When the player touches Coin, then add to the score", and it gives 10 points.',
+      'Press "+ and…" and choose play a sound, then coin. Press "+ and…" again and choose move Coin to a random place. Play, and grab the coin. It jumps somewhere new each time.',
+    ],
+  },
+  {
+    title: 'Add a clock',
+    tab: 'rules',
+    text: [
+      'Add a second rule. Change "When" to time passes and set it to every 30 seconds. Change "then" to end the game.',
+      'Now the game stops after 30 seconds. Press Space to play again; the score starts from 0. Try to beat it.',
+    ],
+  },
+  {
+    title: 'Make it harder',
+    tab: 'sprites',
+    text: [
+      'Go back to Coin and set How it moves to Walks up and down, or Walks left and right. A moving coin is harder to catch. Try each speed under How fast.',
+      'A slower player makes it harder too. Move the Speed slider and play until it feels fair.',
+    ],
+  },
+  {
+    title: 'Name it and keep it',
+    text: [
+      'Type a name for your game in the box at the top, next to Cartwright.',
+      'Save project writes it to a file that you can open here again. Download ROM saves the cartridge itself, a .bin file that plays in the Stella emulator. You built it from an empty cartridge.',
+    ],
+  },
+];
+
+export const WALKTHROUGHS: Record<GuideId, { title: string; steps: GuideStep[] }> = {
+  starter: { title: 'Change the starter game', steps: GUIDE_STEPS },
+  scratch: { title: 'Build a game from scratch', steps: SCRATCH_STEPS },
+};
 
 export interface HelpSection {
   id: string;

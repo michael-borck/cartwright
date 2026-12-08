@@ -13,9 +13,11 @@
     MEMORY_BYTES,
     PACE_HELP,
     READING,
+    SCRATCH_STEPS,
     SOUND_HELP,
     TRIGGER_HELP,
     WORDS,
+    type GuideId,
   } from '../lib/help';
   import {
     ACTION_TYPES,
@@ -34,8 +36,8 @@
   interface Props {
     /** Which part of the help is showing. */
     section: string;
-    /** Starts the first-game walkthrough. */
-    onguide: () => void;
+    /** Starts a walkthrough. */
+    onguide: (id: GuideId) => void;
   }
   let { section = $bindable(), onguide }: Props = $props();
 
@@ -87,10 +89,17 @@
     </p>
     <div class="callout">
       <div>
-        <strong>New here? Take the walkthrough.</strong>
-        <p>{GUIDE_STEPS.length} short steps that change the starter game into your own. It stays on screen while you work.</p>
+        <strong>New here? Change the starter game.</strong>
+        <p>{GUIDE_STEPS.length} short steps that turn the starter game into your own. The walkthrough stays on screen while you work.</p>
       </div>
-      <button type="button" class="primary" onclick={onguide}>Start the walkthrough</button>
+      <button type="button" class="primary" onclick={() => onguide('starter')}>Start the walkthrough</button>
+    </div>
+    <div class="callout">
+      <div>
+        <strong>Ready for more? Build a game from scratch.</strong>
+        <p>{SCRATCH_STEPS.length} steps from an empty project to a coin game against the clock. It replaces the game you have, so save it first.</p>
+      </div>
+      <button type="button" class="primary" onclick={() => onguide('scratch')}>Build from scratch</button>
     </div>
 
     <h3>The short version</h3>

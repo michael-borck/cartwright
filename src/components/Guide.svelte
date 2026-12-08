@@ -1,22 +1,24 @@
 <script lang="ts">
-  // The first-game walkthrough: one step at a time, shown above the editors so
-  // it stays in view while the person does what it says.
-  import { GUIDE_STEPS } from '../lib/help';
+  // A walkthrough: one step at a time, shown above the editors so it stays in
+  // view while the person does what it says.
+  import type { GuideStep } from '../lib/help';
 
   interface Props {
+    title: string;
+    steps: GuideStep[];
     step: number;
     onstep: (step: number) => void;
     onclose: () => void;
   }
-  let { step, onstep, onclose }: Props = $props();
+  let { title, steps, step, onstep, onclose }: Props = $props();
 
-  const current = $derived(GUIDE_STEPS[step] ?? GUIDE_STEPS[0]);
-  const last = $derived(step >= GUIDE_STEPS.length - 1);
+  const current = $derived(steps[step] ?? steps[0]);
+  const last = $derived(step >= steps.length - 1);
 </script>
 
-<aside class="guide" aria-label="First game walkthrough">
+<aside class="guide" aria-label={title}>
   <div class="head">
-    <span class="count">Step {step + 1} of {GUIDE_STEPS.length}</span>
+    <span class="count">{title}: step {step + 1} of {steps.length}</span>
     <button type="button" class="quiet small" onclick={onclose}>Close the walkthrough</button>
   </div>
   <h2>{current.title}</h2>

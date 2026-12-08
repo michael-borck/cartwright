@@ -250,6 +250,28 @@ X.XX.XX.`),
   };
 }
 
+/** An empty project for the from-scratch walkthrough: no pictures, walls or rules. */
+export function blankProject(): Project {
+  const base = defaultProject();
+  return {
+    ...base,
+    name: 'My game',
+    playfield: emptyRows(PLAYFIELD_WIDTH, PLAYFIELD_HEIGHT),
+    solidWalls: false,
+    player: { ...base.player, sprite: { color: 0x0e, rows: emptyRows(SPRITE_WIDTH, SPRITE_MAX_HEIGHT) }, speed: 1 },
+    enemy: {
+      ...base.enemy,
+      enabled: false,
+      name: '',
+      sprite: { color: 0x1e, rows: emptyRows(SPRITE_WIDTH, SPRITE_MAX_HEIGHT) },
+      behavior: 'still',
+      pace: 'slow',
+    },
+    lives: 0,
+    rules: [],
+  };
+}
+
 export function emptyRows(width: number, height: number): boolean[][] {
   return Array.from({ length: height }, () => Array<boolean>(width).fill(false));
 }
