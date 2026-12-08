@@ -1,7 +1,7 @@
 <script lang="ts">
   // The manual, inside the app. The words live in ../lib/help.ts; numbers that
   // the app also uses are read from the code so the two cannot disagree.
-  import { VARIABLES_TOTAL } from '../lib/codegen';
+  import { SUPERCHIP_VARIABLES, VARIABLES_TOTAL } from '../lib/codegen';
   import { EXAMPLES } from '../lib/examples';
   import { BANK_EXAMPLE, timeAdvice } from '../lib/fit';
   import { IN_TUNE_CENTS, VOICES } from '../lib/music';
@@ -22,12 +22,14 @@
   import {
     ACTION_TYPES,
     MAX_LIVES,
+    geometry,
     PLAYFIELD_HEIGHT,
     PLAYFIELD_WIDTH,
     SCORE_STEPS,
     SOUND_NAMES,
     SPRITE_MAX_HEIGHT,
     SPRITE_WIDTH,
+    titlePictureHeight,
     TRIGGER_TYPES,
     type Behavior,
     type Pace,
@@ -183,6 +185,13 @@
       is half as wide as a sprite and as tall as 8 sprite rows, which is why the grid looks stretched. All
       the blocks share one colour.
     </p>
+    <p>
+      <strong>Background detail</strong> chooses how tall the blocks are. Standard gives {PLAYFIELD_HEIGHT} rows.
+      Fine gives {geometry('fine').rows} thinner rows, each about a third as tall, for narrow passages and
+      smaller letters. Fine makes the game an 8K cartridge with a Superchip, a memory chip on the cartridge
+      that holds the background and leaves {SUPERCHIP_VARIABLES} more bytes for the game. Switching keeps
+      your walls and sprites where they were, as near as the new rows allow.
+    </p>
     <ul>
       <li><strong>Paint walls</strong> lets you click or drag to add and remove blocks.</li>
       <li><strong>Place player</strong> and <strong>Place</strong> the second sprite set where each one starts. Click a block and the sprite's top-left corner goes there.</li>
@@ -208,8 +217,9 @@
     </ul>
     <p class="muted">
       A setting that would change nothing is left out of the menu, for example Easy, Medium and Hard when the
-      second sprite stands still. The block letters are big because the background has only
-      {PLAYFIELD_HEIGHT} rows, and 5 of them go to the words.
+      second sprite stands still. The block letters are big because the standard background has only
+      {PLAYFIELD_HEIGHT} rows, and 5 of them go to the words. With the fine background the letters are a
+      third as tall and the picture gets {titlePictureHeight('fine')} rows.
     </p>
 
     <h3>Rules</h3>
@@ -282,7 +292,7 @@
     <ul>
       <li>Two sprites: the player and one other. No crowds of enemies, no bullets.</li>
       <li>Each sprite is one colour and one picture. It does not animate.</li>
-      <li>The background is {PLAYFIELD_WIDTH} by {PLAYFIELD_HEIGHT} blocks in one colour, and it never changes during the game.</li>
+      <li>The background is {PLAYFIELD_WIDTH} by {PLAYFIELD_HEIGHT} blocks, or {PLAYFIELD_WIDTH} by {geometry('fine').rows} with the fine background, in one colour, and it never changes during the game.</li>
       <li>One screen. No rooms to walk between and no scrolling.</li>
     </ul>
     <h3>Rules</h3>
@@ -476,7 +486,8 @@
     <p>
       The whole console has 128 bytes of memory, and one byte holds one number up to 255. batari Basic's
       kernel needs most of them. It leaves {VARIABLES_TOTAL} for your game, and the "Memory for the game"
-      bar counts those.
+      bar counts those. A game with the fine background has {VARIABLES_TOTAL + SUPERCHIP_VARIABLES}, because
+      its cartridge carries memory of its own.
     </p>
     <p>
       The cartridge is separate. It holds the program, 4,096 bytes of it, and the console can read it but
@@ -516,7 +527,7 @@
         <tr>
           <th>Memory</th>
           <td>A message says the game needs more than {VARIABLES_TOTAL} variables. In your own program, you run out of letters.</td>
-          <td>Use less, or pack more into each byte.</td>
+          <td>Use less, pack more into each byte, or choose the fine background for {SUPERCHIP_VARIABLES} more.</td>
         </tr>
         <tr>
           <th>Time</th>
@@ -581,7 +592,8 @@
     <h3>Memory</h3>
     <p>
       The console has 128 bytes of memory. batari Basic's drawing code keeps most of them and leaves
-      {VARIABLES_TOTAL} for the game, named a to z.
+      {VARIABLES_TOTAL} for the game, named a to z. The fine background on the Screen tab adds
+      {SUPERCHIP_VARIABLES} more, var0 to var47.
     </p>
     <p>
       <strong>On the Sprites, Screen and Rules tabs</strong> the Memory for the game bar counts them. When
@@ -685,7 +697,8 @@
       <dt>"This game needs more than {VARIABLES_TOTAL} variables"</dt>
       <dd>
         Your rules need more memory than the console has spare. Remove a timer rule. If that is not enough,
-        untick "Walls are solid", which frees {MEMORY_BYTES.solidWalls} bytes.
+        untick "Walls are solid", which frees {MEMORY_BYTES.solidWalls} bytes, or choose the fine background
+        on the Screen tab, which brings {SUPERCHIP_VARIABLES} more.
       </dd>
 
       <dt>"This game is too big", or "The program is too big"</dt>

@@ -4,12 +4,12 @@
   import BlockCanvas from './BlockCanvas.svelte';
   import { AiError, isReady, loadSettings } from '../lib/ai';
   import { explainProgram } from '../lib/ai/explain';
-  import { spawnPoints, spriteHeight, spriteHitsWall } from '../lib/codegen';
+  import { spawnPoints, spriteHeight, spriteHitsWall, yMaxFor } from '../lib/codegen';
   import { analyzeInWorker, type Analysis } from '../lib/learn';
   import type { CapturedSprite } from '../lib/learn/capture';
   import { listingText } from '../lib/learn/listing';
   import { cssColor } from '../lib/palette';
-  import type { Project } from '../lib/project';
+  import { geometry, regrid, type Project } from '../lib/project';
 
   interface Props {
     project: Project;
@@ -94,14 +94,16 @@
     const screen = analysis?.look?.screen;
     if (!screen) return;
     remember();
-    project.playfield = copyRows(screen.playfield);
+    // Cartwright reads a cartridge's screen at the standard detail; a fine project gets each row twice.
+    project.playfield = regrid(copyRows(screen.playfield), 'standard', project.detail, geometry(project.detail).rows);
     project.playfieldColor = screen.wallColor;
     project.backgroundColor = screen.backgroundColor;
     // Sprites that now start inside a wall are moved to the nearest free place.
+    const { unit } = geometry(project.detail);
     for (const who of [project.player, project.enemy]) {
       const height = spriteHeight(who.sprite.rows);
-      if (!spriteHitsWall(project.playfield, who.startX, who.startY, height)) continue;
-      const places = spawnPoints(project.playfield, height, { x: who.startX, y: who.startY });
+      if (!spriteHitsWall(project.playfield, who.startX, who.startY, height, unit)) continue;
+      const places = spawnPoints(project.playfield, height, { x: who.startX, y: who.startY }, unit, yMaxFor(project.detail));
       const nearest = places.reduce((a, b) =>
         (b.x - who.startX) ** 2 + (b.y - who.startY) ** 2 < (a.x - who.startX) ** 2 + (a.y - who.startY) ** 2 ? b : a,
       );

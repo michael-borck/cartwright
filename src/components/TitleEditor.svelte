@@ -4,7 +4,7 @@
   import ColorPicker from './ColorPicker.svelte';
   import PixelGrid from './PixelGrid.svelte';
   import { cssColor } from '../lib/palette';
-  import { emptyRows, PLAYFIELD_WIDTH, TITLE_PICTURE_HEIGHT, type Project } from '../lib/project';
+  import { emptyRows, geometry, PLAYFIELD_WIDTH, titlePictureHeight, type Project } from '../lib/project';
   import { namePicture, textRows } from '../lib/title';
 
   interface Props {
@@ -16,7 +16,7 @@
 
   let note = $state('');
   function writeName() {
-    const { rows, cut } = namePicture(project.name);
+    const { rows, cut } = namePicture(project.name, project.detail);
     project.title.picture = rows;
     note = cut ? 'The whole name does not fit, so the end was left off. Shorten the name, or draw over it.' : '';
   }
@@ -25,6 +25,8 @@
   const menuPreview = textRows('START') ?? [];
   const gap = [Array<boolean>(PLAYFIELD_WIDTH).fill(false)];
 
+  const pictureRows = $derived(titlePictureHeight(project.detail));
+  const cellHeight = $derived(geometry(project.detail).unit === 8 ? 28 : 10);
   const moves = $derived(project.enemy.enabled && project.enemy.behavior !== 'still');
   const sounds = $derived(project.rules.some((r) => r.then.some((a) => a.type === 'sound')));
 </script>
@@ -48,7 +50,7 @@
         onColor={cssColor(project.title.color)}
         offColor={cssColor(project.title.backgroundColor)}
         cellWidth={14}
-        cellHeight={28}
+        cellHeight={cellHeight}
         label="Title picture"
       />
       <div class="preview" aria-hidden="true">
@@ -57,7 +59,7 @@
           onColor={cssColor(project.title.color)}
           offColor={cssColor(project.title.backgroundColor)}
           cellWidth={14}
-          cellHeight={28}
+          cellHeight={cellHeight}
           label="Menu"
           onpick={() => {}}
         />
@@ -65,12 +67,12 @@
     </div>
   </div>
   <p class="help">
-    Draw in the top {TITLE_PICTURE_HEIGHT} rows. The rows underneath belong to the menu, which shows one line
+    Draw in the top {pictureRows} rows. The rows underneath belong to the menu, which shows one line
     at a time.
   </p>
   <div class="controls inline">
     <button type="button" class="small" onclick={writeName}>Write the game's name</button>
-    <button type="button" class="small quiet" onclick={() => (project.title.picture = emptyRows(PLAYFIELD_WIDTH, TITLE_PICTURE_HEIGHT))}>Clear</button>
+    <button type="button" class="small quiet" onclick={() => (project.title.picture = emptyRows(PLAYFIELD_WIDTH, pictureRows))}>Clear</button>
     <ColorPicker bind:value={project.title.color} label="Picture and words" />
     <ColorPicker bind:value={project.title.backgroundColor} label="Background" />
   </div>

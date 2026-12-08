@@ -6,6 +6,80 @@ import { defaultSong, type Song } from './music';
 export const PLAYFIELD_WIDTH = 32;
 export const PLAYFIELD_HEIGHT = 11;
 
+/**
+ * How fine the background is. Standard is batari Basic's usual 11 rows, each
+ * 8 units tall. Fine has 31 rows of 3 units; it keeps the rows in a memory
+ * chip on an 8K cartridge (a Superchip), which also frees 48 more bytes.
+ * Both start at the same place and use the same units, so sprite positions
+ * mean the same in each.
+ *
+ * Why 32 rows and not 24: the browser's batari Basic keeps perfect time at 16
+ * and 32, but at 24 a pfread that finds a block makes the frame 261 lines.
+ */
+export type Detail = 'standard' | 'fine';
+export const DETAILS: Detail[] = ['standard', 'fine'];
+
+export interface Geometry {
+  /** Rows of blocks that show. */
+  rows: number;
+  /** Units tall each row is; sprite rows are one unit. */
+  unit: number;
+  /** batari Basic's pfres: one more row than shows. */
+  pfres: number;
+}
+
+export function geometry(detail: Detail = 'standard'): Geometry {
+  return detail === 'fine' ? { rows: 31, unit: 3, pfres: 32 } : { rows: PLAYFIELD_HEIGHT, unit: 8, pfres: 12 };
+}
+
+/** Rows above the title screen's menu: the screen less 5 rows of words and a gap. */
+export function titlePictureHeight(detail: Detail = 'standard'): number {
+  return geometry(detail).rows - 6;
+}
+
+/**
+ * The same picture at another detail. Each new row takes the old row under
+ * its middle. Where several new rows share one old row (going coarser), a
+ * block shows if any of them had one, so thin walls are kept.
+ */
+export function regrid(rows: boolean[][], from: Detail, to: Detail, height: number): boolean[][] {
+  const width = rows[0]?.length ?? PLAYFIELD_WIDTH;
+  const empty = () => Array<boolean>(width).fill(false);
+  if (from === to) {
+    const same = rows.slice(0, height).map((row) => [...row]);
+    while (same.length < height) same.push(empty());
+    return same;
+  }
+  const a = geometry(from).unit;
+  const b = geometry(to).unit;
+  const out = Array.from({ length: height }, empty);
+  if (b < a) {
+    // Finer: each new row copies the old row its middle falls in.
+    out.forEach((row, r) => {
+      const source = rows[Math.floor(((r + 0.5) * b) / a)];
+      if (source) source.forEach((on, c) => (row[c] = on));
+    });
+  } else {
+    // Coarser: each old row adds its blocks to the new row its middle falls in.
+    rows.forEach((source, r) => {
+      const row = out[Math.floor(((r + 0.5) * a) / b)];
+      if (row) source.forEach((on, c) => (row[c] ||= on));
+    });
+  }
+  return out;
+}
+
+/** The project at another detail, with its background and title picture redrawn to suit. */
+export function changeDetail(project: Project, to: Detail): Project {
+  const from = project.detail ?? 'standard';
+  return {
+    ...project,
+    detail: to,
+    playfield: regrid(project.playfield, from, to, geometry(to).rows),
+    title: { ...project.title, picture: regrid(project.title.picture, from, to, titlePictureHeight(to)) },
+  };
+}
+
 /** A player sprite is always 8 pixels wide on the 2600. */
 export const SPRITE_WIDTH = 8;
 export const SPRITE_MAX_HEIGHT = 16;
@@ -80,7 +154,7 @@ export interface Rule {
 /** A screen shown before the game, with a menu of settings. */
 export interface TitleScreen {
   enabled: boolean;
-  /** The picture above the menu, TITLE_PICTURE_HEIGHT rows of PLAYFIELD_WIDTH blocks. */
+  /** The picture above the menu, titlePictureHeight(detail) rows of PLAYFIELD_WIDTH blocks. */
   picture: boolean[][];
   /** Colour of the picture, the menu words and the arrows. */
   color: number;
@@ -96,9 +170,11 @@ export interface TitleScreen {
 export interface Project {
   schema: 2;
   name: string;
+  /** How fine the background is. */
+  detail: Detail;
   backgroundColor: number;
   playfieldColor: number;
-  /** PLAYFIELD_HEIGHT rows of PLAYFIELD_WIDTH blocks. */
+  /** geometry(detail).rows rows of PLAYFIELD_WIDTH blocks. */
   playfield: boolean[][];
   /** When true, sprites can't move through the playfield. */
   solidWalls: boolean;
@@ -186,6 +262,7 @@ export function defaultProject(): Project {
   return {
     schema: 2,
     name: 'My first game',
+    detail: 'standard',
     backgroundColor: 0x00,
     playfieldColor: 0x84,
     playfield: parseRows(`
@@ -268,13 +345,10 @@ X.XX.XX.`),
   };
 }
 
-/** Rows above the title screen's menu: the screen less 5 rows of words and a gap. */
-export const TITLE_PICTURE_HEIGHT = PLAYFIELD_HEIGHT - 6;
-
 export function defaultTitle(): TitleScreen {
   return {
     enabled: false,
-    picture: emptyRows(PLAYFIELD_WIDTH, TITLE_PICTURE_HEIGHT),
+    picture: emptyRows(PLAYFIELD_WIDTH, titlePictureHeight()),
     color: 0x1e,
     backgroundColor: 0x00,
     difficulty: true,

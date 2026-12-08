@@ -11,14 +11,14 @@
   import SpriteEditor from './components/SpriteEditor.svelte';
   import TitleEditor from './components/TitleEditor.svelte';
   import Tv from './components/Tv.svelte';
-  import { generate, VARIABLES_TOTAL } from './lib/codegen';
+  import { generate } from './lib/codegen';
   import type { CompileResult } from './lib/compile-core';
   import { chooseFile, inDesktopApp, safeFileName, saveFile } from './lib/files';
   import { GUIDE_STEPS, HELP_SECTIONS, SCRATCH_STEPS, WALKTHROUGHS, type GuideId } from './lib/help';
   import { compileInWorker, playInWorker } from './lib/compiler';
   import { sizeName } from './lib/cartridge';
   import { FIT_HELP, measureParts, programSpace } from './lib/fit';
-  import { blankProject, emptyRows, MAX_LIVES, PLAYFIELD_HEIGHT, PLAYFIELD_WIDTH } from './lib/project';
+  import { blankProject, changeDetail, emptyRows, geometry, MAX_LIVES, PLAYFIELD_WIDTH, type Detail } from './lib/project';
   import { addProgram, loadShelf, saveShelf } from './lib/programs';
   import { loadProject, normalize, saveProject } from './lib/storage';
 
@@ -324,13 +324,17 @@
   }
 
   function clearScreen() {
-    project.playfield = emptyRows(PLAYFIELD_WIDTH, PLAYFIELD_HEIGHT);
+    project.playfield = emptyRows(PLAYFIELD_WIDTH, geometry(project.detail).rows);
   }
 
   function addBorder() {
     project.playfield = project.playfield.map((row, r) =>
-      row.map((on, c) => on || r === 0 || r === PLAYFIELD_HEIGHT - 1 || c === 0 || c === PLAYFIELD_WIDTH - 1),
+      row.map((on, c) => on || r === 0 || r === project.playfield.length - 1 || c === 0 || c === PLAYFIELD_WIDTH - 1),
     );
+  }
+
+  function setDetail(detail: Detail) {
+    if (detail !== project.detail) project = changeDetail($state.snapshot(project), detail);
   }
 
   const enemyLabel = $derived(project.enemy.name.trim() || 'Second sprite');
@@ -460,7 +464,7 @@
           </div>
         </div>
         <p class="help">
-          The background picture: 32 blocks across, 11 down. Blocks are tall because the 2600 draws them that way.
+          The background picture: 32 blocks across, {geometry(project.detail).rows} down. Blocks are taller than they are wide because the 2600 draws them that way.
           The sprites are shown where they start.
           <button type="button" class="more" onclick={() => showHelp('tabs')}>More about this tab</button>
         </p>
@@ -473,6 +477,18 @@
             Walls are solid
           </label>
         </div>
+        <fieldset class="detail">
+          <legend>Background detail</legend>
+          <label class="check">
+            <input type="radio" name="detail" checked={project.detail === 'standard'} onchange={() => setDetail('standard')} />
+            <span>Standard: {geometry('standard').rows} rows. Fits the smallest cartridge.</span>
+          </label>
+          <label class="check">
+            <input type="radio" name="detail" checked={project.detail === 'fine'} onchange={() => setDetail('fine')} />
+            <span>Fine: {geometry('fine').rows} thinner rows, nearly three times as many. Needs an 8K cartridge with an extra memory chip, which also gives the game 48 more bytes of memory.</span>
+          </label>
+          <button type="button" class="more" onclick={() => showHelp('machine')}>Why does finer cost more?</button>
+        </fieldset>
       </div>
     {:else if tab === 'title'}
       <div class="panel">
@@ -618,13 +634,13 @@
       </div>
     {/if}
     {#if generated.ok && tab !== 'code'}
-      {@const pct = Math.round((generated.variablesUsed / VARIABLES_TOTAL) * 100)}
+      {@const pct = Math.round((generated.variablesUsed / generated.variablesTotal) * 100)}
       <div class="meter">
         <div class="meter-label">
           <span>Memory for the game <button type="button" class="more" onclick={() => showHelp('tabs')}>What uses it?</button></span>
-          <span>{generated.variablesUsed} of {VARIABLES_TOTAL} bytes ({pct}%)</span>
+          <span>{generated.variablesUsed} of {generated.variablesTotal} bytes ({pct}%)</span>
         </div>
-        <div class="bar" role="meter" aria-valuemin="0" aria-valuemax={VARIABLES_TOTAL} aria-valuenow={generated.variablesUsed} aria-label="Game memory used">
+        <div class="bar" role="meter" aria-valuemin="0" aria-valuemax={generated.variablesTotal} aria-valuenow={generated.variablesUsed} aria-label="Game memory used">
           <div class="fill" style:width="{pct}%"></div>
         </div>
       </div>
@@ -830,6 +846,21 @@
     gap: 8px;
     font-size: 14px;
     padding-top: 4px;
+  }
+  .detail {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin: 14px 0 0;
+    padding: 8px 12px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    align-items: flex-start;
+  }
+  .detail legend {
+    font-size: 13px;
+    color: var(--text-muted);
+    padding: 0 4px;
   }
   .row-buttons {
     display: flex;

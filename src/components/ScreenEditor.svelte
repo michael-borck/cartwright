@@ -3,9 +3,9 @@
   // The sprites are drawn on top at their true size, so what you see here is
   // where they will be when the game starts.
   import PixelGrid from './PixelGrid.svelte';
-  import { cellForPosition, positionForCell, spriteHeight, X_MAX, Y_MAX } from '../lib/codegen';
+  import { cellForPosition, positionForCell, spriteHeight, X_MAX, yMaxFor } from '../lib/codegen';
   import { cssColor } from '../lib/palette';
-  import { SPRITE_WIDTH, type Project } from '../lib/project';
+  import { geometry, SPRITE_WIDTH, type Project } from '../lib/project';
 
   interface Props {
     project: Project;
@@ -16,31 +16,33 @@
   let tool = $state<Tool>('paint');
 
   const CELL_W = 14;
-  const CELL_H = 28;
+  // A fine row is half as tall as a standard one, so its cells are too.
+  const unit = $derived(geometry(project.detail).unit);
+  const CELL_H = $derived(unit === 8 ? 28 : 10);
   // Cells are separated by a 1px line, and the grid has a 1px border.
   const pitchX = CELL_W + 1;
-  const pitchY = CELL_H + 1;
+  const pitchY = $derived(CELL_H + 1);
 
   const enemyLabel = $derived(project.enemy.name.trim() || 'second sprite');
 
   function place(row: number, col: number) {
     const who = tool === 'player' ? project.player : project.enemy;
     const height = spriteHeight(who.sprite.rows);
-    const { x, y } = positionForCell(col, row, height);
+    const { x, y } = positionForCell(col, row, height, unit);
     who.startX = Math.min(X_MAX, x);
-    who.startY = Math.min(Y_MAX, y);
+    who.startY = Math.min(yMaxFor(project.detail), y);
   }
 
   function marker(who: { sprite: Project['player']['sprite']; startX: number; startY: number }) {
     const rows = who.sprite.rows.slice(0, spriteHeight(who.sprite.rows));
-    const { col, row } = cellForPosition(who.startX, who.startY, rows.length);
+    const { col, row } = cellForPosition(who.startX, who.startY, rows.length, unit);
     return {
       rows,
       left: 1 + col * pitchX,
       top: 1 + row * pitchY,
-      // A sprite pixel is a quarter of a block wide and an eighth of a block tall.
+      // A sprite pixel is a quarter of a block wide, and one unit of a block's height.
       pixelW: pitchX / 4,
-      pixelH: pitchY / 8,
+      pixelH: pitchY / unit,
       color: cssColor(who.sprite.color),
     };
   }

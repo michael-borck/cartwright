@@ -354,6 +354,8 @@ export function designToProject(raw: unknown): DesignResult {
   const project: Project = {
     schema: 2,
     name: text(d.name, 'My game', 40),
+    // A model draws the standard background; the caller changes it to the person's detail.
+    detail: 'standard',
     backgroundColor,
     playfieldColor: visible(fromColor(d.wallColor, base.playfieldColor), 'walls'),
     playfield,
