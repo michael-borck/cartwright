@@ -276,6 +276,18 @@
       <li><strong>Play page</strong> is just the game screen, the console switches and the keys.</li>
       <li><strong>Landing page</strong> adds a picture at the top (a moment from your game, three seconds of play as a moving GIF, a slideshow of moments, or a picture of your own, with an optional slow pan and zoom), a download of the cartridge, your tagline and description, how to play (written from your design) and credits. The AI helper can draft the tagline and description.</li>
     </ul>
+    <p>
+      <strong>Where things came from</strong> lists parts that arrived from elsewhere: a sprite or screen copied
+      on the Learn tab (with the cartridge's file name), or a design or words from the AI helper. Cartwright adds
+      each line as it happens; you can change the words, remove a line, or add your own. They become the landing
+      page's credits. If parts were copied from another cartridge, the tab reminds you that sharing a published
+      game's pictures may need permission, but it never stops you.
+    </p>
+    <p>
+      <strong>Licence</strong> says what others may do with your game, with one choice for the program and one
+      for the pictures, music and words. Until you choose, the notice says all rights reserved. Cartwright's own
+      GPL licence does not reach your game, and batari Basic lets games made with it use any licence.
+    </p>
     <p class="muted">
       To put a page on the web, upload the one file: on GitHub Pages name it index.html; on itch.io, zip it
       as index.html and choose "This file will be played in the browser".

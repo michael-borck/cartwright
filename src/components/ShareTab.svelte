@@ -3,9 +3,10 @@
   // on the web. A play page is just the game; a landing page adds a picture,
   // words about the game, how to play, a download and credits.
   import { onMount } from 'svelte';
-  import { AiError, isReady, loadSettings } from '../lib/ai';
+  import { AiError, isReady, loadSettings, modelName } from '../lib/ai';
   import { chooseFile, saveFile } from '../lib/files';
-  import type { HeroKind, Project } from '../lib/project';
+  import { addSource, ART_LICENCES, CODE_LICENCES, newId, today, type HeroKind, type Project } from '../lib/project';
+  import { LICENCE_INFO, licenceNotice } from '../lib/licence';
   import { fileStem, gameName, howToPlay, type Hero } from '../lib/share';
 
   interface Props {
@@ -20,6 +21,9 @@
   let error = $state('');
   const aiReady = isReady(loadSettings());
   const steps = $derived(howToPlay(project));
+  const copied = $derived(project.share.sources.filter((s) => s.kind === 'cartridge'));
+  const hasAi = $derived(project.share.sources.some((s) => s.kind === 'ai'));
+  const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
   // ---- The picture at the top of the landing page ----
   const KINDS: { kind: HeroKind; label: string }[] = [
@@ -112,6 +116,7 @@
       const blurb = await draftBlurb(loadSettings(), { name: gameName(project), facts: steps });
       if (blurb.tagline) project.share.tagline = blurb.tagline;
       if (blurb.description) project.share.description = blurb.description;
+      addSource(project.share, { key: 'ai-words', kind: 'ai', what: 'A first draft of the tagline and description', from: `The AI helper, using ${modelName(loadSettings())}` });
     } catch (e) {
       error = e instanceof AiError ? e.message : `Something went wrong: ${(e as Error).message ?? e}`;
     } finally {
@@ -144,6 +149,13 @@
     </button>
   </section>
 </div>
+{#if copied.length}
+  <p class="notice warn">
+    Parts of this game were copied from other cartridges: {copied.map((s) => s.what.trim() || 'a part').join(', ')}. If any came
+    from a published game, sharing it may need the owner's permission. The credits say where each came from; the
+    decision to share is yours.
+  </p>
+{/if}
 {#if note}<p class="notice">{note}</p>{/if}
 {#if error}<p class="notice error" role="alert">{error}</p>{/if}
 
@@ -212,14 +224,64 @@
         : 'Optional. Choose a model on the AI helper tab to use this.'}
     </span>
   </div>
+</div>
+
+<h3>Where things came from</h3>
+<p class="help">
+  Cartwright adds a line here when a part arrives from somewhere else: a sprite or screen copied on the Learn
+  tab, or a design or words from the AI helper. Change the words, remove a line that no longer applies, or add
+  your own. They go in the landing page's credits.
+</p>
+{#if project.share.sources.length}
+  <div class="sources">
+    {#each project.share.sources as source, i (source.id)}
+      <div class="source" class:copied={source.kind === 'cartridge'}>
+        <input bind:value={source.what} maxlength="200" aria-label="What it is" placeholder="What it is" />
+        <input bind:value={source.from} maxlength="300" aria-label="Where it came from" placeholder="Who made it, or where it came from" />
+        <button type="button" class="small quiet" onclick={() => project.share.sources.splice(i, 1)} aria-label={`Remove ${source.what || 'this line'}`}>Remove</button>
+        {#if source.added}<span class="muted">Added {source.added}{source.kind === 'ai' ? ', by AI' : source.kind === 'cartridge' ? ', copied from a cartridge' : ''}</span>{/if}
+      </div>
+    {/each}
+  </div>
+{:else}
+  <p class="help">Nothing yet: everything in the game is yours.</p>
+{/if}
+<button type="button" class="small" onclick={() => project.share.sources.push({ id: newId(), key: '', kind: 'person', what: '', from: '', added: today() })}>+ Add a line</button>
+<div class="fields thanks">
   <label>
-    <span>Credits</span>
-    <textarea bind:value={project.share.credits} rows="3" maxlength="2000" placeholder="One per line: who helped, where ideas or pictures came from"></textarea>
+    <span>Other thanks</span>
+    <textarea bind:value={project.share.credits} rows="2" maxlength="2000" placeholder="One per line: playtesters, friends, anyone who helped"></textarea>
   </label>
 </div>
+
+<h3>Licence</h3>
 <p class="help">
-  If any picture, tune or idea came from someone else's game, say so in the credits. Sharing parts of a
-  published game may need its owner's permission; that is your decision to make.
+  Say what others may do with your game. The program and the art can differ, which is common: code under MIT,
+  pictures and music under CC BY. Cartwright's own licence does not reach your game, and batari Basic's says
+  games made with it may be licensed however you wish. This is not legal advice.
+</p>
+<div class="licences">
+  <label>
+    <span>The program: the cartridge and its batari Basic</span>
+    <select bind:value={project.share.licence.code}>
+      {#each CODE_LICENCES as l}<option value={l}>{LICENCE_INFO[l].name}</option>{/each}
+    </select>
+    <span class="muted">{cap(LICENCE_INFO[project.share.licence.code].means)}.</span>
+  </label>
+  <label>
+    <span>The art: pictures, music and words</span>
+    <select bind:value={project.share.licence.art}>
+      {#each ART_LICENCES as l}<option value={l}>{LICENCE_INFO[l].name}</option>{/each}
+    </select>
+    <span class="muted">{cap(LICENCE_INFO[project.share.licence.art].means)}.</span>
+  </label>
+</div>
+{#if project.share.licence.code === 'none' && project.share.licence.art === 'none'}
+  <button type="button" class="small" onclick={() => (project.share.licence = { code: 'MIT', art: 'CC-BY-4.0' })}>Use MIT for the program and CC BY for the art</button>
+{/if}
+<p class="help">
+  The pages and the batari Basic carry this notice: <em>{licenceNotice(project).join(' ')}</em>
+  {#if hasAi}Parts made with AI may have no copyright of their own in some countries; the licence still covers what you made and changed.{/if}
 </p>
 
 <h3>How to play</h3>
@@ -344,6 +406,58 @@
     background: var(--surface-2);
     border: 1px solid var(--border);
     border-radius: 8px;
+  }
+  .sources {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 10px;
+    max-width: 860px;
+  }
+  .source {
+    display: grid;
+    grid-template-columns: 1fr 2fr auto;
+    gap: 6px 8px;
+    align-items: center;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-2);
+  }
+  .source.copied {
+    border-left: 4px solid var(--accent);
+  }
+  .source .muted {
+    grid-column: 1 / -1;
+  }
+  .source input,
+  .licences select {
+    font: inherit;
+    font-size: 14px;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 8px;
+  }
+  .thanks {
+    margin-top: 12px;
+  }
+  .licences {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 12px;
+    max-width: 860px;
+    margin-bottom: 8px;
+  }
+  .licences label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 13px;
+  }
+  .notice.warn {
+    border-left: 4px solid var(--accent);
   }
   .notice.error {
     border-color: var(--danger, #c44);

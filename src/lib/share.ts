@@ -2,6 +2,7 @@
 // so a game can be sent by email or put on any web host and played with
 // nothing installed. A play page is just the game; a landing page adds a
 // picture, a description, how to play, a download and credits.
+import { LICENCE_INFO, licenceNotice } from './licence';
 import type { Action, Project, Rule } from './project';
 
 export interface SharedGame {
@@ -195,6 +196,14 @@ function tv(name: string, hero?: Hero, play = '&#9654; Play'): string {
 
 const MADE_WITH = 'Made with Cartwright, an Atari 2600 game maker. The emulator is 6502.ts by Christian Speckner (MIT licence); its notice and those of the parts it uses are in this page\'s source.';
 
+function licenceHtml(project: Project): string {
+  const { code, art } = project.share.licence;
+  const links = [...new Set([code, art])]
+    .filter((l) => LICENCE_INFO[l].url)
+    .map((l) => `<a href="${LICENCE_INFO[l].url}">${escapeHtml(LICENCE_INFO[l].name)}</a>`);
+  return `<p>${licenceNotice(project).map(escapeHtml).join(' ')}</p>${links.length ? `\n<p>The licence${links.length > 1 ? 's' : ''} in full: ${links.join(', ')}.</p>` : ''}`;
+}
+
 /** Just the game: a screen, the console switches and the keys. */
 export function playPage(game: SharedGame): string {
   const name = gameName(game.project);
@@ -203,7 +212,7 @@ export function playPage(game: SharedGame): string {
 <main>
 <h1>${escapeHtml(name)}</h1>
 ${tv(name)}
-<footer>${escapeHtml(MADE_WITH)}</footer>
+<footer>${licenceNotice(game.project).map(escapeHtml).join(' ')}<br>${escapeHtml(MADE_WITH)}</footer>
 </main>
 ${scripts(game)}
 </body>
@@ -226,7 +235,10 @@ export function landingPage(game: SharedGame): string {
   const name = gameName(project);
   const { author, tagline, description, credits } = project.share;
   const rom = `data:application/octet-stream;base64,${base64(game.rom)}`;
-  const creditLines = credits.split('\n').map((l) => l.trim()).filter(Boolean);
+  const creditLines = [
+    ...project.share.sources.filter((s) => s.what.trim() || s.from.trim()).map((s) => [s.what.trim(), s.from.trim()].filter(Boolean).join(': ')),
+    ...credits.split('\n').map((l) => l.trim()).filter(Boolean),
+  ];
   return `${head(name, tagline)}
 <body>
 <main>
@@ -249,6 +261,8 @@ ${howToPlay(project).map((l) => `  <li>${escapeHtml(l)}</li>`).join('\n')}
 ${creditLines.map((l) => `  <li>${escapeHtml(l)}</li>`).join('\n')}
   <li>${escapeHtml(MADE_WITH)}</li>
 </ul>
+<h2>Licence</h2>
+${licenceHtml(project)}
 </main>
 ${scripts(game)}
 </body>

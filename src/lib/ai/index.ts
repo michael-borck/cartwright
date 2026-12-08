@@ -57,6 +57,13 @@ export function isReady(settings: AiSettings): boolean {
     : settings.openaiBaseUrl.trim() !== '' && settings.openaiModel.trim() !== '';
 }
 
+/** The model the settings will use, as a person would name it. */
+export function modelName(settings: AiSettings): string {
+  return settings.provider === 'anthropic'
+    ? settings.anthropicModel.trim() || 'Claude'
+    : settings.openaiModel.trim() || 'a model in the OpenAI chat format';
+}
+
 export interface Ask {
   idea: string;
   /** The current project, when the person wants it changed rather than replaced. */
