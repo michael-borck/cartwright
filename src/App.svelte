@@ -13,11 +13,11 @@
   import { generate, VARIABLES_TOTAL } from './lib/codegen';
   import type { CompileResult } from './lib/compile-core';
   import { chooseFile, inDesktopApp, safeFileName, saveFile } from './lib/files';
-  import { GUIDE_STEPS, HELP_SECTIONS } from './lib/help';
+  import { GUIDE_STEPS, HELP_SECTIONS, SCRATCH_STEPS, WALKTHROUGHS, type GuideId } from './lib/help';
   import { compileInWorker, playInWorker } from './lib/compiler';
   import { sizeName } from './lib/cartridge';
   import { FIT_HELP, measureParts, programSpace } from './lib/fit';
-  import { emptyRows, MAX_LIVES, PLAYFIELD_HEIGHT, PLAYFIELD_WIDTH } from './lib/project';
+  import { blankProject, emptyRows, MAX_LIVES, PLAYFIELD_HEIGHT, PLAYFIELD_WIDTH } from './lib/project';
   import { addProgram, loadShelf, saveShelf } from './lib/programs';
   import { loadProject, normalize, saveProject } from './lib/storage';
 
@@ -75,21 +75,35 @@
     showTab('help');
   }
 
-  // The first-game walkthrough. "new" means nobody has been asked yet,
-  // a number is the step in progress, "done" means leave them alone.
-  function rememberedGuide(): number | 'new' | 'done' {
+  // The walkthroughs. "new" means nobody has been asked yet, "done" means
+  // leave them alone, otherwise it is the walkthrough and step in progress.
+  // Saved as "scratch:2"; a bare number is a starter step from before there were two.
+  type GuideState = { id: GuideId; step: number } | 'new' | 'done';
+  function rememberedGuide(): GuideState {
     const saved = recall(GUIDE_KEY);
     if (saved === null) return 'new';
-    const step = Number(saved);
-    return saved !== 'done' && Number.isInteger(step) && step >= 0 && step < GUIDE_STEPS.length ? step : 'done';
+    const [first, second] = saved.split(':');
+    const id: GuideId = second === undefined ? 'starter' : (first as GuideId);
+    const step = Number(second ?? first);
+    const steps = WALKTHROUGHS[id]?.steps;
+    return steps && Number.isInteger(step) && step >= 0 && step < steps.length ? { id, step } : 'done';
   }
-  let guide = $state<number | 'new' | 'done'>(rememberedGuide());
-  function setGuide(step: number) {
-    guide = Math.min(GUIDE_STEPS.length - 1, Math.max(0, step));
-    remember(GUIDE_KEY, String(guide));
-    const wanted = GUIDE_STEPS[guide].tab;
+  let guide = $state<GuideState>(rememberedGuide());
+  function setGuide(id: GuideId, step: number) {
+    const steps = WALKTHROUGHS[id].steps;
+    guide = { id, step: Math.min(steps.length - 1, Math.max(0, step)) };
+    remember(GUIDE_KEY, `${id}:${guide.step}`);
+    const wanted = steps[guide.step].tab;
     if (wanted) showTab(wanted);
     else if (tab === 'help') showTab('sprites');
+  }
+  /** Starts a walkthrough from its first step. Building from scratch empties the project first. */
+  function startGuide(id: GuideId) {
+    if (id === 'scratch') {
+      if (!confirm('Building from scratch starts with an empty project. Replace your game? Save it first if you want to keep it.')) return;
+      project = blankProject();
+    }
+    setGuide(id, 0);
   }
   function closeGuide() {
     guide = 'done';
@@ -355,15 +369,23 @@
 <main class="layout">
   <section class="editors">
     {#if guide === 'new'}
-      <aside class="offer" aria-label="First game walkthrough">
-        <span><strong>First time here?</strong> A {GUIDE_STEPS.length}-step walkthrough turns the starter game into your own.</span>
+      <aside class="offer" aria-label="Walkthroughs">
+        <span><strong>First time here?</strong> A walkthrough stays on screen while you work. Change the starter game in {GUIDE_STEPS.length} steps, or build your own from an empty project in {SCRATCH_STEPS.length}.</span>
         <span class="offer-buttons">
-          <button type="button" class="small primary" onclick={() => setGuide(0)}>Show me</button>
+          <button type="button" class="small primary" onclick={() => startGuide('starter')}>Change the starter</button>
+          <button type="button" class="small" onclick={() => startGuide('scratch')}>Build from scratch</button>
           <button type="button" class="small quiet" onclick={closeGuide}>No thanks</button>
         </span>
       </aside>
     {:else if guide !== 'done'}
-      <Guide step={guide} onstep={setGuide} onclose={closeGuide} />
+      {@const id = guide.id}
+      <Guide
+        title={WALKTHROUGHS[id].title}
+        steps={WALKTHROUGHS[id].steps}
+        step={guide.step}
+        onstep={(step) => setGuide(id, step)}
+        onclose={closeGuide}
+      />
     {/if}
     <div class="tabs" role="tablist" aria-label="What to edit">
       {#each TABS as t}
@@ -479,7 +501,7 @@
     {:else if tab === 'help'}
       <div class="panel">
         <h2>Help</h2>
-        <Help bind:section={helpSection} onguide={() => setGuide(0)} />
+        <Help bind:section={helpSection} onguide={startGuide} />
       </div>
     {:else}
       <div class="panel">

@@ -1,8 +1,10 @@
 // Keeps the Help tab honest: what it says must match what the app does.
 import { describe, expect, it } from 'vitest';
 import { generate } from './codegen';
-import { GUIDE_STEPS, HELP_SECTIONS, MEMORY_BYTES, READING, WORDS } from './help';
-import { defaultProject, newId, type Project, type Rule } from './project';
+import { compile } from './compile-core';
+import { GUIDE_STEPS, HELP_SECTIONS, MEMORY_BYTES, READING, SCRATCH_STEPS, WORDS } from './help';
+import { normalize } from './storage';
+import { blankProject, defaultProject, newId, newRule, type Project, type Rule } from './project';
 
 const rule = (when: Rule['when']['type'], ...then: Rule['then'][number]['type'][]): Rule => ({
   id: newId(),
@@ -62,12 +64,40 @@ describe('the help text', () => {
     expect(new Set(terms).size).toBe(terms.length);
   });
 
-  it('has a walkthrough whose steps all say something', () => {
-    expect(GUIDE_STEPS.length).toBeGreaterThan(3);
-    for (const step of GUIDE_STEPS) {
-      expect(step.title.trim()).not.toBe('');
-      expect(step.text.length).toBeGreaterThan(0);
+  it('has walkthroughs whose steps all say something', () => {
+    for (const steps of [GUIDE_STEPS, SCRATCH_STEPS]) {
+      expect(steps.length).toBeGreaterThan(3);
+      for (const step of steps) {
+        expect(step.title.trim()).not.toBe('');
+        expect(step.text.length).toBeGreaterThan(0);
+      }
     }
+  });
+
+  it('builds the from-scratch game the walkthrough describes', () => {
+    // An empty project builds, and says nothing is wrong.
+    const blank = blankProject();
+    expect(generate(blank).warnings).toEqual([]);
+    expect(normalize(JSON.parse(JSON.stringify(blank))).rules).toEqual([]);
+
+    // The game at the end of the walkthrough: a coin, walls, and two rules.
+    const done = blankProject();
+    done.player.sprite.rows[0][3] = true;
+    done.enemy.enabled = true;
+    done.enemy.name = 'Coin';
+    done.enemy.sprite.rows[0][3] = true;
+    done.enemy.behavior = 'patrol-v';
+    done.solidWalls = true;
+    done.playfield[0] = done.playfield[0].map(() => true);
+    const touch = newRule('touch');
+    touch.then.push({ type: 'sound', points: 10, sound: 'coin' }, { type: 'enemy-random', points: 10, sound: 'beep' });
+    const clock = newRule('timer');
+    clock.when.seconds = 30;
+    clock.then = [{ type: 'game-over', points: 10, sound: 'beep' }];
+    done.rules = [touch, clock];
+    expect(generate(done).warnings).toEqual([]);
+    expect(compile(generate(blank).source).ok).toBe(true);
+    expect(compile(generate(done).source).ok).toBe(true);
   });
 
   it('links to secure, distinct pages and names an author for each', () => {
