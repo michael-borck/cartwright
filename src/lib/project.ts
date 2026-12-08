@@ -118,7 +118,7 @@ export interface Enemy {
   pace: Pace;
 }
 
-export type TriggerType = 'touch' | 'fire' | 'timer' | 'no-lives' | 'score' | 'wall' | 'edge' | 'place';
+export type TriggerType = 'touch' | 'fire' | 'timer' | 'no-lives' | 'score' | 'wall' | 'edge' | 'place' | 'shot';
 export type Edge = 'top' | 'bottom' | 'left' | 'right';
 export type ActionType =
   | 'score'
@@ -132,7 +132,8 @@ export type ActionType =
   | 'flash'
   | 'goal-random'
   | 'enemy-faster'
-  | 'enemy-slower';
+  | 'enemy-slower'
+  | 'shoot';
 export type SoundName = 'beep' | 'coin' | 'zap' | 'boom';
 
 /** "When ..." Every field is always present so forms can bind to it. */
@@ -309,7 +310,7 @@ export function defaultShare(): ShareInfo {
   };
 }
 
-export const TRIGGER_TYPES: TriggerType[] = ['touch', 'fire', 'timer', 'score', 'wall', 'edge', 'place', 'no-lives'];
+export const TRIGGER_TYPES: TriggerType[] = ['touch', 'shot', 'fire', 'timer', 'score', 'wall', 'edge', 'place', 'no-lives'];
 export const EDGES: Edge[] = ['top', 'bottom', 'left', 'right'];
 /** Scores a "when the score reaches" rule can wait for. */
 export const SCORE_TARGETS = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000];
@@ -323,6 +324,7 @@ export const ACTION_TYPES: ActionType[] = [
   'enemy-faster',
   'enemy-slower',
   'goal-random',
+  'shoot',
   'flash',
   'sound',
   'game-over',
@@ -362,6 +364,8 @@ export function describeTrigger(trigger: Trigger, enemyName: string): string {
       return `the player reaches the ${trigger.edge} edge`;
     case 'place':
       return 'the player reaches the goal';
+    case 'shot':
+      return `a shot hits ${enemyName}`;
   }
 }
 
@@ -391,6 +395,8 @@ export function describeAction(action: Action, enemyName: string): string {
       return `make ${enemyName} faster`;
     case 'enemy-slower':
       return `make ${enemyName} slower`;
+    case 'shoot':
+      return 'fire a shot';
   }
 }
 

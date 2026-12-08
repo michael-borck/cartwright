@@ -245,6 +245,67 @@ describe('faster and slower', () => {
   });
 });
 
+describe('shooting', () => {
+  /** The player on the left, the second sprite standing still on the right. */
+  const range = (detail: 'standard' | 'fine' = 'standard') => {
+    const p = room();
+    p.detail = detail;
+    p.playfield = emptyRows(PLAYFIELD_WIDTH, geometry(detail).rows);
+    p.player.startX = 40;
+    p.enemy.enabled = true;
+    p.enemy.behavior = 'still';
+    p.enemy.startX = 110;
+    p.enemy.startY = 50;
+    p.rules = [rule('fire', [act('shoot')]), rule('shot', [act('sound', { sound: 'zap' }), act('enemy-home')])];
+    return p;
+  };
+  const shoot = (game: HeadlessGame) => {
+    game.hold('fire');
+    game.runFrames(3);
+    game.releaseAll();
+    game.runFrames(60);
+  };
+
+  for (const detail of ['standard', 'fine'] as const) {
+    it(`a shot that hits runs the rule once (${detail} background)`, async () => {
+      const game = await play(range(detail));
+      const start = soundsStarted(game.runFrames(1) && game);
+      shoot(game);
+      expect(soundsStarted(game) - start).toBe(1);
+      shoot(game);
+      expect(soundsStarted(game) - start).toBe(2);
+      keptTime(game);
+    });
+  }
+
+  it('a solid wall stops the shot', async () => {
+    const p = range();
+    p.solidWalls = true;
+    p.playfield.forEach((row) => (row[18] = true));
+    const game = await play(p);
+    const start = soundsStarted(game.runFrames(1) && game);
+    shoot(game);
+    expect(soundsStarted(game) - start).toBe(0);
+  });
+
+  it('flies the way the player last moved', async () => {
+    const p = range();
+    const game = await play(p);
+    const start = soundsStarted(game.runFrames(1) && game);
+    game.hold('left');
+    game.runFrames(2);
+    game.releaseAll();
+    shoot(game);
+    expect(soundsStarted(game) - start).toBe(0);
+  });
+
+  it('needs a rule that fires', () => {
+    const p = range();
+    p.rules = [rule('shot', [act('score')])];
+    expect(generate(p).warnings.join(' ')).toMatch(/no rule fires a shot/);
+  });
+});
+
 describe('the AI helper', () => {
   it('can use the new rules, and odd numbers are moved to the nearest choice', () => {
     const p = room();

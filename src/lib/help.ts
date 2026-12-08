@@ -195,6 +195,11 @@ export const TRIGGER_HELP: Record<TriggerType, { name: string; detail: string }>
     detail:
       'Runs once, at the moment the two sprites first overlap. They have to move apart before it can run again, so standing on a coin scores once.',
   },
+  shot: {
+    name: 'A shot hits the second sprite',
+    detail:
+      'Runs when a shot from "Fire a shot" hits it, and the shot is used up. Add a step that moves the second sprite (back to its start, or somewhere random), or the next shot hits it in the same place.',
+  },
   fire: {
     name: 'The fire button is pressed',
     detail: 'Runs once for each press. Holding the button down does not repeat it.',
@@ -269,6 +274,11 @@ export const ACTION_HELP: Record<ActionType, { name: string; detail: string }> =
   'enemy-slower': {
     name: 'Make the second sprite slower',
     detail: 'One step down the same five paces, never slower than a crawl.',
+  },
+  shoot: {
+    name: 'Fire a shot',
+    detail:
+      'Sends a small shot the way the player last moved, faster than any sprite. One shot at a time: firing again does nothing until it hits something, a solid wall or the edge of the screen. The console draws a shot in the second sprite\'s colour, and only the player can shoot.',
   },
   flash: {
     name: 'Flash the screen',
