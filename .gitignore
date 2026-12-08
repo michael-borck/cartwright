@@ -9,3 +9,5 @@ dist/
 public/third-party-licenses.txt
 # Assembled by scripts/site.mjs for GitHub Pages
 _site/
+# Built by scripts/player.mjs
+src/generated/

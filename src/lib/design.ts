@@ -383,6 +383,7 @@ export function designToProject(raw: unknown): DesignResult {
     playSong: false,
     // Nor the title screen; the caller keeps the person's.
     title: base.title,
+    share: base.share,
   };
 
   return { project, explanation: text(d.explanation, '', 600), notes };

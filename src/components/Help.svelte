@@ -267,6 +267,20 @@
       You can copy a sprite or a background into your own game. Rules do not come across, only pictures.
     </p>
 
+    <h3>Share</h3>
+    <p>
+      Saves your game as one web page file, with the game and a small emulator inside it. It plays in any
+      web browser with nothing to install, even opened straight from an email or a USB stick.
+    </p>
+    <ul>
+      <li><strong>Play page</strong> is just the game screen, the console switches and the keys.</li>
+      <li><strong>Landing page</strong> adds a picture taken from your game, a download of the cartridge, your tagline and description, how to play (written from your design) and credits. The AI helper can draft the tagline and description.</li>
+    </ul>
+    <p class="muted">
+      To put a page on the web, upload the one file: on GitHub Pages name it index.html; on itch.io, zip it
+      as index.html and choose "This file will be played in the browser".
+    </p>
+
     <h3>Beside the game screen</h3>
     <ul>
       <li><strong>Update the game as I edit</strong> rebuilds the game about half a second after each change, once you have pressed Play. Untick it if the restarts get in your way.</li>
