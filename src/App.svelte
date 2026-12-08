@@ -9,6 +9,7 @@
   import RuleCards from './components/RuleCards.svelte';
   import ScreenEditor from './components/ScreenEditor.svelte';
   import SpriteEditor from './components/SpriteEditor.svelte';
+  import TitleEditor from './components/TitleEditor.svelte';
   import Tv from './components/Tv.svelte';
   import { generate, VARIABLES_TOTAL } from './lib/codegen';
   import type { CompileResult } from './lib/compile-core';
@@ -24,10 +25,11 @@
   let project = $state(loadProject());
   let tv: Tv;
 
-  type Tab = 'sprites' | 'screen' | 'rules' | 'music' | 'code' | 'ai' | 'learn' | 'help';
+  type Tab = 'sprites' | 'screen' | 'title' | 'rules' | 'music' | 'code' | 'ai' | 'learn' | 'help';
   const TABS: { id: Tab; label: string }[] = [
     { id: 'sprites', label: 'Sprites' },
     { id: 'screen', label: 'Screen' },
+    { id: 'title', label: 'Title' },
     { id: 'rules', label: 'Rules' },
     { id: 'music', label: 'Music' },
     { id: 'code', label: 'Code' },
@@ -471,6 +473,11 @@
             Walls are solid
           </label>
         </div>
+      </div>
+    {:else if tab === 'title'}
+      <div class="panel">
+        <h2>Title screen</h2>
+        <TitleEditor bind:project onhelp={showHelp} />
       </div>
     {:else if tab === 'learn'}
       <div class="panel">

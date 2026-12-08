@@ -77,6 +77,22 @@ export interface Rule {
   then: Action[];
 }
 
+/** A screen shown before the game, with a menu of settings. */
+export interface TitleScreen {
+  enabled: boolean;
+  /** The picture above the menu, TITLE_PICTURE_HEIGHT rows of PLAYFIELD_WIDTH blocks. */
+  picture: boolean[][];
+  /** Colour of the picture, the menu words and the arrows. */
+  color: number;
+  backgroundColor: number;
+  /** Offer Easy, Medium and Hard. They change how fast the second sprite moves. */
+  difficulty: boolean;
+  /** Offer switching the sound effects off. */
+  soundSwitch: boolean;
+  /** Offer switching the tune off. */
+  musicSwitch: boolean;
+}
+
 export interface Project {
   schema: 2;
   name: string;
@@ -96,6 +112,7 @@ export interface Project {
   song: Song;
   /** When true, the game plays the tune while it runs. */
   playSong: boolean;
+  title: TitleScreen;
 }
 
 export const TRIGGER_TYPES: TriggerType[] = ['touch', 'fire', 'timer', 'no-lives'];
@@ -247,6 +264,22 @@ X.XX.XX.`),
     ],
     song: defaultSong(),
     playSong: false,
+    title: defaultTitle(),
+  };
+}
+
+/** Rows above the title screen's menu: the screen less 5 rows of words and a gap. */
+export const TITLE_PICTURE_HEIGHT = PLAYFIELD_HEIGHT - 6;
+
+export function defaultTitle(): TitleScreen {
+  return {
+    enabled: false,
+    picture: emptyRows(PLAYFIELD_WIDTH, TITLE_PICTURE_HEIGHT),
+    color: 0x1e,
+    backgroundColor: 0x00,
+    difficulty: true,
+    soundSwitch: true,
+    musicSwitch: true,
   };
 }
 

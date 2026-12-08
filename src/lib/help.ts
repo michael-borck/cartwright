@@ -8,7 +8,7 @@
 import type { ActionType, Behavior, Pace, SoundName, TriggerType } from './project';
 
 /** The tabs the walkthrough can send someone to. */
-export type GuideTab = 'sprites' | 'screen' | 'rules';
+export type GuideTab = 'sprites' | 'screen' | 'title' | 'rules' | 'music';
 
 export interface GuideStep {
   title: string;
@@ -140,10 +140,26 @@ export const SCRATCH_STEPS: GuideStep[] = [
     ],
   },
   {
-    title: 'Name it and keep it',
+    title: 'Add music',
+    tab: 'rules',
     text: [
-      'Type a name for your game in the box at the top, next to Cartwright.',
-      'Save project writes it to a file that you can open here again. Download ROM saves the cartridge itself, a .bin file that plays in the Stella emulator. You built it from an empty cartridge.',
+      'Above the rule cards, tick "Play the tune from the Music tab". Cartwright comes with a short tune, so you hear it as soon as the game restarts.',
+      'To change the tune, open the Music tab. Each column is a step of the tune and each row a note.',
+    ],
+  },
+  {
+    title: 'Add a title screen',
+    tab: 'title',
+    text: [
+      'Type a name for your game in the box at the top, next to Cartwright. Then tick "Show a title screen before the game" and press "Write the game\'s name".',
+      'Leave the three menu settings ticked and play. The game now opens on your title. Push down to reach Easy, Medium and Hard, push right to change it, and press Space to start. When the 30 seconds are up you come back to the title, with your score still showing.',
+    ],
+  },
+  {
+    title: 'Keep it',
+    text: [
+      'Save project writes your game to a file that you can open here again. Download ROM saves the cartridge itself, a .bin file.',
+      'The Stella emulator plays it: the arrow keys and Space are the joystick, and F2 is the Reset switch (Fn+F2 on a Mac laptop). You built it from an empty cartridge.',
     ],
   },
 ];
@@ -266,6 +282,11 @@ export const MEMORY_BYTES = {
   gameOver: 2,
   tune: 2,
   eachTuneChannel: 1,
+  title: 1,
+  menuLines: 1,
+  eachSetting: 1,
+  /** The menu's two bytes, borrowed from the game when it has bytes to lend. */
+  borrowed: 2,
 };
 
 export interface Word {

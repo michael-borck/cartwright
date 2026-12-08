@@ -5,6 +5,7 @@
 // always correct; the code here only runs between frames.
 import { isEmpty, songToBasicParts, type BasicMusic } from './music';
 import { basicHex } from './palette';
+import { LEFT_RIGHT_ARROWS, TEXT_HEIGHT, UP_DOWN_ARROWS, menuLines, textRows } from './title';
 import {
   MAX_LIVES,
   PLAYFIELD_HEIGHT,
@@ -16,6 +17,7 @@ import {
   type Project,
   type Rule,
   type SoundName,
+  type Pace,
 } from './project';
 
 /** Limits of the standard kernel's coordinate system. */
@@ -89,6 +91,10 @@ export function spawnPoints(playfield: boolean[][], height: number, fallback: { 
   return Array.from({ length: 16 }, (_, i) => free[(i * stride + Math.floor(stride / 2)) % free.length]);
 }
 
+/** Every pace the second sprite can have, slowest first. Easy and Hard use the ends. */
+type MovePace = 'crawl' | Pace | 'dash';
+const PACE_LADDER: MovePace[] = ['crawl', 'slow', 'medium', 'fast', 'dash'];
+
 /** AUDC (tone type), AUDF (pitch) and length in frames for each sound. */
 const SOUNDS: Record<SoundName, { tone: number; pitch: number; frames: number }> = {
   beep: { tone: 4, pitch: 15, frames: 10 },
@@ -140,7 +146,6 @@ export function generate(project: Project): GeneratedCode {
   const plain = (text: string) => text.replace(/[^A-Za-z0-9 _-]/g, '').trim();
   const enemyName = plain(enemy.name) || 'the other sprite';
   const enemyMoves = hasEnemy && enemy.behavior !== 'still';
-  const enemyStep = enemy.pace === 'fast' ? 2 : 1;
 
   const startLives = clamp(project.lives, 0, MAX_LIVES);
   const walls = project.solidWalls;
@@ -237,6 +242,37 @@ export function generate(project: Project): GeneratedCode {
     }
   }
 
+  // ---- Title screen and its menu ----
+  const title = project.title?.enabled ? project.title : null;
+  const offer = {
+    difficulty: !!title?.difficulty && enemyMoves,
+    sound: !!title?.soundSwitch && usesSound,
+    music: !!title?.musicSwitch && music !== null,
+  };
+  if (title?.difficulty && !enemyMoves) {
+    warnings.push('Easy, Medium and Hard change how fast the second sprite moves, but it does not move, so the menu leaves them out.');
+  }
+  const menu = title ? menuLines(offer) : [];
+  if (title) {
+    // The menu's own two bytes matter only on the title screen, and many of the
+    // game's matter only during play, so the menu borrows those when it can.
+    // Not the tune's or the sound's: they are busy on the title screen too.
+    const busy = new Set([...(music?.variables ?? []), 'soundleft', 'livesleft']);
+    const lendable = names.filter((n) => !busy.has(n));
+    const menuVariable = (name: string, what: string) => {
+      const host = lendable.shift();
+      if (!host) return variable(name, what);
+      dims.push(` rem ${what} Shares a byte with ${host}, which the title screen does not use.`);
+      dims.push(` dim ${name} = ${String.fromCharCode(97 + names.indexOf(host))}`);
+      return name;
+    };
+    if (menu.length > 1) menuVariable('menuline', 'Which line of the title screen menu is showing.');
+    menuVariable('menuheld', '1 until the joystick and buttons are let go, so one push moves the menu once.');
+    for (const line of menu) if (line.variable) variable(line.variable, `A setting from the menu: ${line.values.join(', ').toLowerCase()}.`);
+  }
+  /** Settings survive from one game to the next, so a new game does not clear them. */
+  const settings = ['menuline', 'menuheld', 'level', 'soundoff', 'musicoff'];
+
   const lines: string[] = [];
   const say = (line = '') => lines.push(line);
   let labelCount = 0;
@@ -265,7 +301,7 @@ export function generate(project: Project): GeneratedCode {
         break;
       case 'sound': {
         const s = SOUNDS[action.sound] ?? SOUNDS.beep;
-        say(` AUDC0 = ${s.tone} : AUDF0 = ${s.pitch} : soundleft = ${s.frames}`);
+        say(`${offer.sound ? ' if soundoff = 0 then' : ''} AUDC0 = ${s.tone} : AUDF0 = ${s.pitch} : soundleft = ${s.frames}`);
         break;
       }
       case 'game-over':
@@ -307,6 +343,190 @@ export function generate(project: Project): GeneratedCode {
     say(` if blocked = 0 then ${sprite}${axis} = want${axis}`);
   };
 
+  /**
+   * One way of moving the second sprite, ending at "enemydone". The paces are
+   * how often it moves and how far: every fourth frame, every second frame,
+   * every frame, two pixels a frame, or three.
+   */
+  const emitEnemyMove = (pace: MovePace, tag: string) => {
+    const step = pace === 'dash' ? 3 : pace === 'fast' ? 2 : 1;
+    const lbl = (stem: string) => `${stem}${tag}`;
+    if (pace === 'crawl') say(' if framecount{0} then goto enemydone');
+    if (pace === 'crawl') say(' if framecount{1} then goto enemydone');
+    if (pace === 'slow') say(' if framecount{0} then goto enemydone');
+    const edge = (direction: Direction) => atEdge('player1', direction, step, enemyHeight);
+    const move = (direction: Direction, onBlocked?: string) => emitStep('player1', direction, step, enemyHeight, onBlocked);
+    if (enemy.behavior === 'chase') {
+      // One direction per move keeps the wall checks cheap.
+      const bit = pace === 'crawl' ? 2 : pace === 'slow' ? 1 : 0;
+      say(` if framecount{${bit}} then goto ${lbl('chasevertical')}`);
+      say(' if player1x = player0x then goto enemydone');
+      say(` if player1x > player0x then goto ${lbl('chaseleft')}`);
+      say(` if ${edge('right')} then goto enemydone`);
+      move('right');
+      say(' goto enemydone');
+      say(lbl('chaseleft'));
+      say(` if ${edge('left')} then goto enemydone`);
+      move('left');
+      say(' goto enemydone');
+      say(lbl('chasevertical'));
+      say(' if player1y = player0y then goto enemydone');
+      say(` if player1y > player0y then goto ${lbl('chaseup')}`);
+      say(` if ${edge('down')} then goto enemydone`);
+      move('down');
+      say(' goto enemydone');
+      say(lbl('chaseup'));
+      say(` if ${edge('up')} then goto enemydone`);
+      move('up');
+    } else {
+      const [back, forth]: Direction[] = enemy.behavior === 'patrol-h' ? ['left', 'right'] : ['up', 'down'];
+      say(` if enemydir = 1 then goto ${lbl('patrolforth')}`);
+      say(` if ${edge(back)} then enemydir = 1 : goto enemydone`);
+      if (walls) move(back, 'enemydir = 1');
+      else move(back);
+      say(' goto enemydone');
+      say(lbl('patrolforth'));
+      say(` if ${edge(forth)} then enemydir = 0 : goto enemydone`);
+      if (walls) move(forth, 'enemydir = 0');
+      else move(forth);
+    }
+    say(' goto enemydone');
+  };
+
+  /**
+   * The title screen: a picture over a one-line menu. Up and down (or Select)
+   * change the line, left and right change its setting, fire (or Reset) starts.
+   * The game's own background goes in when the game starts.
+   */
+  function emitTitle() {
+    if (!title) return;
+    const fg = basicHex(title.color);
+    const bg = basicHex(title.backgroundColor);
+    const textTop = PLAYFIELD_HEIGHT - TEXT_HEIGHT;
+    // Arrows sit in the margins either side of the blocks, level with the words.
+    const arrowsY = (height: number) => textTop * 8 + Math.floor((TEXT_HEIGHT * 8 - height) / 2) + height;
+    const blank = picture(['........']);
+    say(' rem ---- Title screen ----');
+    for (const line of menu) if (line.variable && line.start) say(` ${line.variable} = ${line.start}`);
+    say('title');
+    say(' AUDV0 = 0 : AUDV1 = 0');
+    if (usesSound) say(' soundleft = 0');
+    if (showLives) say(' pfscore1 = 0');
+    if (music) {
+      say(' rem The tune plays on the title screen too.');
+      for (const line of music.start) say(line);
+    }
+    if (menu.length > 1) say(' menuline = 0');
+    say(' menuheld = 1');
+    say(' gosub showmenu');
+    say(` player0x = 5 : player0y = ${arrowsY(menu.length > 1 ? UP_DOWN_ARROWS.length : 1)}`);
+    say(` player1x = 146 : player1y = ${arrowsY(LEFT_RIGHT_ARROWS.length)}`);
+    say('titleloop');
+    say(` COLUBK = ${bg} : COLUPF = ${fg} : COLUP0 = ${fg} : COLUP1 = ${fg}`);
+    say(' rem The score from the last game stays on show.');
+    say(` scorecolor = ${usesScore ? basicHex(project.scoreColor) : bg}`);
+    if (showLives) say(` pfscorecolor = ${bg}`);
+    if (music) say(' gosub playtune');
+    say(' if switchreset then goto startgame');
+    say(' rem Wait for everything to be let go before the next push counts.');
+    say(' if menuheld = 0 then goto titleinput');
+    for (const input of ['joy0fire', 'joy0up', 'joy0down', 'joy0left', 'joy0right', 'switchselect']) {
+      say(` if ${input} then goto titledraw`);
+    }
+    say(' menuheld = 0');
+    say(' goto titledraw');
+    say('titleinput');
+    say(' if joy0fire then goto startgame');
+    if (menu.length > 1) {
+      const last = menu.length - 1;
+      say(' if switchselect then goto menudown');
+      say(' if joy0down then goto menudown');
+      say(' if joy0up then goto menuup');
+      say(' if joy0left then goto menuleft');
+      say(' if joy0right then goto menuright');
+      say(' goto titledraw');
+      say('menudown');
+      say(` menuline = menuline + 1 : if menuline > ${last} then menuline = 0`);
+      say(' goto menumoved');
+      say('menuup');
+      say(` if menuline = 0 then menuline = ${last + 1}`);
+      say(' menuline = menuline - 1');
+      say(' goto menumoved');
+      for (const side of ['left', 'right'] as const) {
+        say(`menu${side}`);
+        menu.forEach((line, i) => {
+          if (line.variable) say(` if menuline = ${i} then goto ${side}${i}`);
+        });
+        say(' goto titledraw');
+        menu.forEach((line, i) => {
+          if (!line.variable) return;
+          const v = line.variable;
+          const count = line.values.length;
+          say(`${side}${i}`);
+          if (side === 'left') {
+            say(` if ${v} = 0 then ${v} = ${count}`);
+            say(` ${v} = ${v} - 1`);
+          } else {
+            say(` ${v} = ${v} + 1 : if ${v} > ${count - 1} then ${v} = 0`);
+          }
+          say(' goto menumoved');
+        });
+      }
+      say('menumoved');
+      say(' menuheld = 1');
+      say(' gosub showmenu');
+    }
+    say('titledraw');
+    say(' drawscreen');
+    say(' goto titleloop');
+    say();
+    say(' rem ---- Leave the title screen and put up the game background ----');
+    say('startgame');
+    emitPlayfield(project.playfield);
+    say();
+
+    // The menu pictures, one for each line and setting, in a subroutine so the
+    // program runs past them.
+    titleTables.push(() => {
+      say(' rem ---- The title screen, one picture for each line of the menu ----');
+      say('showmenu');
+      emitSprite('player0', menu.length > 1 ? picture(UP_DOWN_ARROWS) : blank);
+      if (menu.length > 1) {
+        menu.forEach((_, i) => {
+          if (i > 0) say(` if menuline = ${i} then goto menu${i}`);
+        });
+      }
+      menu.forEach((line, i) => {
+        say(`menu${i}`);
+        emitSprite('player1', line.variable ? picture(LEFT_RIGHT_ARROWS) : blank);
+        line.values.forEach((value, j) => {
+          const here = `menu${i}value${j}`;
+          if (line.values.length > 1) say(here);
+          if (line.variable && j < line.values.length - 1) say(` if ${line.variable} <> ${j} then goto menu${i}value${j + 1}`);
+          say(` rem ${value}`);
+          const words = textRows(value) ?? [];
+          emitPlayfield([...title.picture.slice(0, textTop - 1), Array<boolean>(PLAYFIELD_WIDTH).fill(false), ...words]);
+          say(' return');
+        });
+      });
+      say();
+      if (music) {
+        say(' rem ---- The tune, from the game or the title screen ----');
+        say('playtune');
+        if (offer.music) {
+          say(' if musicoff = 0 then goto tuneon');
+          say(` AUDV1 = 0${usesSound ? ' : if soundleft = 0 then AUDV0 = 0' : ' : AUDV0 = 0'}`);
+          say(' return');
+          say('tuneon');
+        }
+        for (const line of music.everyFrame) say(line);
+        say(' return');
+        say();
+      }
+    });
+  }
+  const titleTables: (() => void)[] = [];
+
   // ================= The program =================
   say(` rem Generated by Cartwright from "${plain(project.name) || 'a game'}".`);
   say(' rem Changes made here are replaced the next time you press Play.');
@@ -323,16 +543,33 @@ export function generate(project: Project): GeneratedCode {
     for (const d of dims) say(d);
     say();
   }
-  say(' rem ---- Background picture (the playfield) ----');
-  say(' playfield:');
-  for (let r = 0; r < PLAYFIELD_HEIGHT; r++) {
-    const row = project.playfield[r] ?? [];
-    let text = '';
-    for (let c = 0; c < PLAYFIELD_WIDTH; c++) text += row[c] ? 'X' : '.';
-    say(text);
+  const emitPlayfield = (rows: boolean[][]) => {
+    say(' playfield:');
+    for (let r = 0; r < PLAYFIELD_HEIGHT; r++) {
+      const row = rows[r] ?? [];
+      let text = '';
+      for (let c = 0; c < PLAYFIELD_WIDTH; c++) text += row[c] ? 'X' : '.';
+      say(text);
+    }
+    say('end');
+  };
+  const emitSprite = (name: string, rows: boolean[][]) => {
+    say(` ${name}:`);
+    for (const row of [...rows].reverse()) {
+      let bits = '';
+      for (let c = 0; c < SPRITE_WIDTH; c++) bits += row[c] ? '1' : '0';
+      say(` %${bits}`);
+    }
+    say('end');
+  };
+  const picture = (lines: string[]) => lines.map((line) => [...line].map((ch) => ch === 'X'));
+
+  if (title) emitTitle();
+  else {
+    say(' rem ---- Background picture (the playfield) ----');
+    emitPlayfield(project.playfield);
+    say();
   }
-  say('end');
-  say();
   say(' rem ---- A new game starts here ----');
   say('restart');
   say(` player0x = ${playerStart.x} : player0y = ${playerStart.y}`);
@@ -340,7 +577,9 @@ export function generate(project: Project): GeneratedCode {
   say(' score = 0');
   say(' AUDV0 = 0');
   if (showLives) say(` livesleft = ${startLives} : pfscore2 = 0`);
-  const resets = names.filter((n) => !['wantx', 'wanty', 'sprheight', 'blocked', 'colfirst', 'collast', 'rowfirst', 'rowlast', 'scancol', 'scanrow', 'livesleft'].includes(n));
+  const resets = names.filter(
+    (n) => !['wantx', 'wanty', 'sprheight', 'blocked', 'colfirst', 'collast', 'rowfirst', 'rowlast', 'scancol', 'scanrow', 'livesleft', ...settings].includes(n),
+  );
   for (let i = 0; i < resets.length; i += 4) {
     say(' ' + resets.slice(i, i + 4).map((n) => `${n} = 0`).join(' : '));
   }
@@ -362,15 +601,6 @@ export function generate(project: Project): GeneratedCode {
     say(' pfscore1 = lifebars[livesleft]');
   }
   say();
-  const emitSprite = (name: string, rows: boolean[][]) => {
-    say(` ${name}:`);
-    for (const row of [...rows].reverse()) {
-      let bits = '';
-      for (let c = 0; c < SPRITE_WIDTH; c++) bits += row[c] ? '1' : '0';
-      say(` %${bits}`);
-    }
-    say('end');
-  };
   say(' rem The sprites. batari Basic lists rows bottom first.');
   emitSprite('player0', playerRows);
   if (hasEnemy) emitSprite('player1', enemyRows);
@@ -386,7 +616,10 @@ export function generate(project: Project): GeneratedCode {
     say('sounddone');
     say();
   }
-  if (music) {
+  if (music && title) {
+    say(' gosub playtune');
+    say();
+  } else if (music) {
     for (const line of music.everyFrame) say(line);
     say();
   }
@@ -394,7 +627,7 @@ export function generate(project: Project): GeneratedCode {
     say(' rem ---- Game over: freeze until fire is pressed ----');
     say(' if gameisover = 0 then goto playing');
     say(' if overwait > 0 then overwait = overwait - 1 : goto draw');
-    say(' if joy0fire then goto restart');
+    say(` if joy0fire then goto ${title ? 'title' : 'restart'}`);
     say(' goto draw');
     say('playing');
     say();
@@ -418,43 +651,19 @@ export function generate(project: Project): GeneratedCode {
   // ---- Second sprite ----
   if (enemyMoves) {
     say(` rem ---- ${enemyName} moves by itself ----`);
-    // slow = every second frame; medium and fast = every frame.
-    if (enemy.pace === 'slow') say(' if framecount{0} then goto enemydone');
-    const edge = (direction: Direction) => atEdge('player1', direction, enemyStep, enemyHeight);
-    const step = (direction: Direction, onBlocked?: string) =>
-      emitStep('player1', direction, enemyStep, enemyHeight, onBlocked);
-    if (enemy.behavior === 'chase') {
-      // One direction per move keeps the wall checks cheap.
-      say(` if framecount{${enemy.pace === 'slow' ? 1 : 0}} then goto chasevertical`);
-      say(' if player1x = player0x then goto enemydone');
-      say(' if player1x > player0x then goto chaseleft');
-      say(` if ${edge('right')} then goto enemydone`);
-      step('right');
-      say(' goto enemydone');
-      say('chaseleft');
-      say(` if ${edge('left')} then goto enemydone`);
-      step('left');
-      say(' goto enemydone');
-      say('chasevertical');
-      say(' if player1y = player0y then goto enemydone');
-      say(' if player1y > player0y then goto chaseup');
-      say(` if ${edge('down')} then goto enemydone`);
-      step('down');
-      say(' goto enemydone');
-      say('chaseup');
-      say(` if ${edge('up')} then goto enemydone`);
-      step('up');
+    if (offer.difficulty) {
+      // Easy is one pace slower than the one chosen on the Sprites tab, Hard one faster.
+      const chosen = PACE_LADDER.indexOf(enemy.pace);
+      say(' rem Easy is one pace slower than the one chosen, Hard one faster.');
+      say(' if level = 0 then goto enemyeasy');
+      say(' if level = 2 then goto enemyhard');
+      emitEnemyMove(PACE_LADDER[chosen], 'medium');
+      say('enemyeasy');
+      emitEnemyMove(PACE_LADDER[chosen - 1], 'easy');
+      say('enemyhard');
+      emitEnemyMove(PACE_LADDER[chosen + 1], 'hard');
     } else {
-      const [back, forth]: Direction[] = enemy.behavior === 'patrol-h' ? ['left', 'right'] : ['up', 'down'];
-      say(' if enemydir = 1 then goto patrolforth');
-      say(` if ${edge(back)} then enemydir = 1 : goto enemydone`);
-      if (walls) step(back, 'enemydir = 1');
-      else step(back);
-      say(' goto enemydone');
-      say('patrolforth');
-      say(` if ${edge(forth)} then enemydir = 0 : goto enemydone`);
-      if (walls) step(forth, 'enemydir = 0');
-      else step(forth);
+      emitEnemyMove(enemy.pace, '');
     }
     say('enemydone');
     say();
@@ -502,6 +711,7 @@ export function generate(project: Project): GeneratedCode {
   say();
 
   // ---- Subroutines and tables ----
+  for (const emit of titleTables) emit();
   if (noLivesRules.length && uses('lose-life')) {
     say('outoflives');
     for (const rule of noLivesRules) emitRuleBody(rule);

@@ -60,6 +60,7 @@
     { what: 'Any sound', bytes: `${M.sound}` },
     { what: '"End the game"', bytes: `${M.gameOver}` },
     { what: 'The tune playing in the game', bytes: `${M.tune}, plus ${M.eachTuneChannel} for each channel with notes in it` },
+    { what: 'A title screen', bytes: `${M.title}, plus ${M.menuLines} if the menu has settings, and ${M.eachSetting} for each setting. Up to ${M.borrowed} of those are borrowed from bytes the game uses only during play, so they often cost nothing.` },
   ];
 
   let filter = $state('');
@@ -97,7 +98,7 @@
     <div class="callout">
       <div>
         <strong>Ready for more? Build a game from scratch.</strong>
-        <p>{SCRATCH_STEPS.length} steps from an empty project to a coin game against the clock. It replaces the game you have, so save it first.</p>
+        <p>{SCRATCH_STEPS.length} steps from an empty project to a coin game against the clock, with music and a title screen. It replaces the game you have, so save it first.</p>
       </div>
       <button type="button" class="primary" onclick={() => onguide('scratch')}>Build from scratch</button>
     </div>
@@ -193,6 +194,24 @@
       may not be able to move.
     </p>
 
+    <h3>Title</h3>
+    <p>
+      A title screen comes before the game: a picture you draw, and under it a menu that Cartwright draws in
+      block letters, one line at a time. Up and down choose a line, left and right change it, and fire starts
+      the game. On a real console, Select also moves through the menu and Reset starts the game. When the
+      game ends it comes back to the title, and the last score stays on show.
+    </p>
+    <ul>
+      <li><strong>Write the game's name</strong> fills the picture with the name in the same block letters. Draw over it, or draw your own.</li>
+      <li><strong>Easy, Medium and Hard</strong> change how fast the second sprite moves. Medium is the pace you chose on the Sprites tab, Easy one slower and Hard one faster.</li>
+      <li><strong>Sound on and off</strong> switches off the sounds that rules play. <strong>Music on and off</strong> switches off the tune.</li>
+    </ul>
+    <p class="muted">
+      A setting that would change nothing is left out of the menu, for example Easy, Medium and Hard when the
+      second sprite stands still. The block letters are big because the background has only
+      {PLAYFIELD_HEIGHT} rows, and 5 of them go to the words.
+    </p>
+
     <h3>Rules</h3>
     <p>
       A rule is a card with one "When" and one or more steps. The steps run in order, top to bottom. Without
@@ -274,9 +293,9 @@
     </ul>
     <h3>The rest of the game</h3>
     <ul>
-      <li>No title screen. The game starts as soon as the cartridge does.</li>
-      <li>One player, on the left joystick. The difficulty switches do nothing.</li>
-      <li>One tune, and it plays through the whole game.</li>
+      <li>The title screen's menu offers three settings: Easy, Medium and Hard, sound, and music. You cannot add your own.</li>
+      <li>One player, on the left joystick. The console's difficulty switches do nothing.</li>
+      <li>One tune, and it plays on the title screen and through the whole game.</li>
       <li>American (NTSC) televisions only. A European (PAL) set shows the wrong colours and runs slower.</li>
     </ul>
     <p class="muted">

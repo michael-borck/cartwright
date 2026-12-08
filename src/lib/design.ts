@@ -379,6 +379,8 @@ export function designToProject(raw: unknown): DesignResult {
     // A model designs the game, not the music. The caller keeps the person's tune.
     song: base.song,
     playSong: false,
+    // Nor the title screen; the caller keeps the person's.
+    title: base.title,
   };
 
   return { project, explanation: text(d.explanation, '', 600), notes };
