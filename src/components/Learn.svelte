@@ -147,7 +147,7 @@
   }
 
   // ---- AI explanation (optional) ----
-  async function explain() {
+  async function explain(kind: 'code' | 'design' = 'code') {
     if (!analysis) return;
     explainError = '';
     explanation = null;
@@ -158,6 +158,7 @@
         loadSettings(),
         { facts: analysis.facts, listing: listingText(analysis.listing, { showData: false, compact: true }) },
         { signal: controller.signal },
+        kind,
       );
     } catch (e) {
       explainError = e instanceof AiError ? e.message : `Something went wrong: ${(e as Error).message ?? e}`;
@@ -244,9 +245,10 @@
 
       {#if !aiOff}
       <div class="row">
-        <button type="button" onclick={explain} disabled={explaining || !aiReady}>
+        <button type="button" onclick={() => explain('code')} disabled={explaining || !aiReady}>
           {explaining ? 'Thinking…' : 'Ask an AI model to explain the program'}
         </button>
+        <button type="button" onclick={() => explain('design')} disabled={explaining || !aiReady}>Describe the game's design, for ideas</button>
         {#if explaining}
           <button type="button" class="quiet small" onclick={() => controller?.abort()}>Cancel</button>
         {:else if !aiReady}

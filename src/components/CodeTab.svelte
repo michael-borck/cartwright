@@ -5,6 +5,7 @@
   import CodeEditor from './CodeEditor.svelte';
   import { AiError, allows, canUse, loadSettings } from '../lib/ai';
   import { explainSource } from '../lib/ai/explain';
+  import { coach, type Check, type CoachAsk, type CoachTurn } from '../lib/ai/coach';
   import { setCartridge, sizeName, type CartridgeSize } from '../lib/cartridge';
   import { generate } from '../lib/codegen';
   import type { CompileResult, FrameTiming } from '../lib/compile-core';
@@ -78,6 +79,8 @@
     void shelf.current;
     aiText = '';
     aiError = '';
+    turns = [];
+    taskStart = undefined;
   });
 
   const problems = $derived(result && !result.ok ? result.problems : []);
@@ -218,6 +221,49 @@
     }
   }
 
+  // ---- The tutor: one small task at a time, judged by the build ----
+
+  let turns = $state<CoachTurn[]>([]);
+  /** The program when the current task was set. */
+  let taskStart = $state<string | undefined>(undefined);
+  let question = $state('');
+  let coachBusy = $state(false);
+  let coachError = $state('');
+
+  function checkOf(built: CompileResult | null): Check {
+    if (!built) return { built: false, problems: ['It has not been built yet.'] };
+    if (!built.ok) return { built: false, problems: built.errors };
+    return { built: true, problems: [], bytesFree: built.romBytesFree, frames: built.timing };
+  }
+
+  async function askCoach(ask: CoachAsk) {
+    if (!canUse(loadSettings(), 'tutor')) return;
+    coachBusy = true;
+    coachError = '';
+    controller = new AbortController();
+    try {
+      // Judge the program as it is now, not as it was at the last automatic build.
+      clearTimeout(timer);
+      await buildNow(false);
+      const said = ask === 'question' ? question.trim() : { task: 'Give me something to try.', check: 'Check my try.', hint: 'A hint, please.' }[ask];
+      const answer = await coach(
+        loadSettings(),
+        { language, source: current.source, check: checkOf(result), turns: $state.snapshot(turns), before: ask === 'task' ? undefined : taskStart },
+        ask,
+        question,
+        { signal: controller.signal },
+      );
+      turns.push({ who: 'learner', text: said }, { who: 'tutor', text: answer });
+      if (ask === 'task') taskStart = current.source;
+      if (ask === 'question') question = '';
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') coachError = e instanceof AiError ? e.message : `The model could not be reached. ${String((e as Error).message ?? e)}`;
+    } finally {
+      coachBusy = false;
+      controller = null;
+    }
+  }
+
   const needsFixing = $derived(Boolean(result && (!result.ok || (result.timing && !result.timing.steady))));
 </script>
 
@@ -337,6 +383,53 @@
 {/if}
 
 {#if !aiOff}
+<details class="more-code" open={tutor}>
+  <summary>Learn by doing, with an AI tutor (optional)</summary>
+  {#if aiReady}
+    <p class="muted">
+      The tutor sets you one small thing to try in this program. You write it; Cartwright builds it and checks
+      the timing, and the tutor tells you how it went. It never writes the code for you.
+    </p>
+    {#if turns.length}
+      <ol class="turns">
+        {#each turns as turn}
+          <li class={turn.who}><span class="who">{turn.who === 'tutor' ? 'Tutor' : 'You'}</span>{turn.text}</li>
+        {/each}
+      </ol>
+    {/if}
+    <div class="row">
+      <button type="button" class="small" onclick={() => askCoach('task')} disabled={coachBusy}>
+        {taskStart === undefined ? 'Give me something to try' : 'Another task'}
+      </button>
+      {#if taskStart !== undefined}
+        <button type="button" class="small primary" onclick={() => askCoach('check')} disabled={coachBusy}>Check my try</button>
+        <button type="button" class="small" onclick={() => askCoach('hint')} disabled={coachBusy}>A hint, please</button>
+      {/if}
+      {#if turns.length}
+        <button type="button" class="small quiet" onclick={() => ((turns = []), (taskStart = undefined))} disabled={coachBusy}>Start over</button>
+      {/if}
+      {#if coachBusy}
+        <span class="muted" role="status">Thinking…</span>
+        <button type="button" class="small quiet" onclick={() => controller?.abort()}>Cancel</button>
+      {/if}
+    </div>
+    <form class="row ask" onsubmit={(e) => (e.preventDefault(), askCoach('question'))}>
+      <label class="visually-hidden" for="coach-question">Ask the tutor</label>
+      <input id="coach-question" bind:value={question} placeholder="Or ask something: what does drawscreen do?" disabled={coachBusy} />
+      <button type="submit" class="small" disabled={coachBusy || !question.trim()}>Ask</button>
+    </form>
+    {#if coachError}<p class="notice bad" role="alert">{coachError}</p>{/if}
+    {#if turns.length}
+      <p class="muted">An AI model writes the tutor's words and can be wrong. The build result above is what the compiler really said.</p>
+    {/if}
+  {:else}
+    <p class="muted">
+      Choose a model on the AI helper tab first, then come back.
+      <button type="button" class="more" onclick={() => (aiReady = canUse(loadSettings(), 'tutor'))}>I have done that</button>
+    </p>
+  {/if}
+</details>
+
 <details class="more-code">
   <summary>Ask an AI model about this program (optional)</summary>
   {#if aiReady}
@@ -362,6 +455,36 @@
 {/if}
 
 <style>
+  .turns {
+    list-style: none;
+    margin: 10px 0;
+    padding: 0;
+    display: grid;
+    gap: 8px;
+  }
+  .turns li {
+    white-space: pre-wrap;
+    font-size: 14px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+  }
+  .turns li.learner {
+    justify-self: end;
+    max-width: 80%;
+  }
+  .turns .who {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+  .ask input {
+    flex: 1 1 240px;
+    min-width: 0;
+    padding: 6px 10px;
+  }
   .help,
   .muted {
     color: var(--text-muted);

@@ -39,7 +39,22 @@ Rules:
 - Plain text only. Short paragraphs. Put each heading on its own line. No tables, no code blocks.
 - Keep it under 500 words.`;
 
-export async function explainProgram(settings: AiSettings, program: ProgramToExplain, options: AskOptions = {}): Promise<Explanation> {
+const DESIGN_SYSTEM = `You help someone who makes small Atari 2600 games find ideas. They opened a cartridge to see how it works. You are given a listing a tool produced automatically from the cartridge file, plus facts the tool is sure of. Labels are just addresses and memory has no meaningful names, so you must infer.
+
+Describe the game's design, not its code, in plain words:
+1. What the player probably does, and what they are trying to achieve.
+2. The rules you can see evidence of: what moves, what counts as a hit, how points or lives seem to work, what ends the game.
+3. One or two design ideas worth borrowing, such as how the challenge grows or what makes it tense.
+4. One idea for a different game of their own that uses one of those ideas, which they could build in Cartwright with a player, a second sprite, walls, a goal, a shot, timers, score and lives. It must be their own game, not a copy of this one.
+
+Rules:
+- Say "probably" or "it looks like" when inferring, and say what you cannot tell. Never invent details.
+- Do not guess which published game it is, and do not name one.
+- Plain text only. Short paragraphs. Under 350 words.`;
+
+export type ExplainKind = 'code' | 'design';
+
+export async function explainProgram(settings: AiSettings, program: ProgramToExplain, options: AskOptions = {}, kind: ExplainKind = 'code'): Promise<Explanation> {
   const limit = LIMIT[settings.provider];
   let listing = program.listing;
   const shortened = listing.length > limit;
@@ -54,7 +69,7 @@ export async function explainProgram(settings: AiSettings, program: ProgramToExp
     listing,
   ].join('\n');
 
-  return { text: await askText(settings, SYSTEM, user, options), shortened };
+  return { text: await askText(settings, kind === 'design' ? DESIGN_SYSTEM : SYSTEM, user, options), shortened };
 }
 
 /** Source code someone is writing in the Code tab. */
