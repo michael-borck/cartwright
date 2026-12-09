@@ -1,9 +1,7 @@
 // Asks an AI model to explain a cartridge's program in plain words.
 // Optional: the Learn tab's built-in notes work without it.
-import { DEFAULT_ANTHROPIC_MODEL } from './models';
-import { askOpenAiText } from './openai-compatible';
-import { AiError, type AskOptions } from './types';
-import type { AiSettings } from './index';
+import type { AskOptions } from './types';
+import { askText, type AiSettings } from './index';
 
 export interface ProgramToExplain {
   /** What Cartwright worked out by itself, as plain sentences. */
@@ -56,15 +54,7 @@ export async function explainProgram(settings: AiSettings, program: ProgramToExp
     listing,
   ].join('\n');
 
-  let text: string;
-  if (settings.provider === 'anthropic') {
-    const { askAnthropicText } = await import('./anthropic');
-    text = await askAnthropicText(settings.anthropicKey, settings.anthropicModel.trim() || DEFAULT_ANTHROPIC_MODEL, SYSTEM, user, options);
-  } else {
-    text = await askOpenAiText(settings.openaiBaseUrl, settings.openaiKey, settings.openaiModel, SYSTEM, user, options);
-  }
-  if (!text.trim()) throw new AiError('The model sent back an empty answer. Try again.');
-  return { text: text.trim(), shortened };
+  return { text: await askText(settings, SYSTEM, user, options), shortened };
 }
 
 /** Source code someone is writing in the Code tab. */
@@ -89,6 +79,13 @@ Rules:
 - In batari Basic, commands start with a space and labels start at the left edge. Sprite rows are listed bottom row first. There are 26 variables, a to z.
 - An NTSC frame must be exactly 262 TV lines. In assembly that is 3 lines of vertical sync, 37 of vertical blank, 192 of picture and 30 of overscan.
 - Plain text only. Short paragraphs. No tables. Keep it under 400 words.`;
+
+const TUTOR_RULES = `
+
+You are their tutor, so they learn by doing. These rules replace the one above about showing corrected lines:
+- Never write corrected lines or new code for them. Point to the line, say what kind of problem it is and why, and give a hint they can act on.
+- When it builds, explain one part and suggest one small change to try, as a question or a challenge, without giving the code.
+- End with one question that checks they understood, or asks what they think will happen.`;
 
 /** Asks an AI model to explain a program being written, or to help fix it. */
 export async function explainSource(settings: AiSettings, program: SourceToExplain, options: AskOptions = {}): Promise<Explanation> {
@@ -115,13 +112,7 @@ export async function explainSource(settings: AiSettings, program: SourceToExpla
     numbered,
   ].join('\n');
 
-  let text: string;
-  if (settings.provider === 'anthropic') {
-    const { askAnthropicText } = await import('./anthropic');
-    text = await askAnthropicText(settings.anthropicKey, settings.anthropicModel.trim() || DEFAULT_ANTHROPIC_MODEL, CODE_SYSTEM, user, options);
-  } else {
-    text = await askOpenAiText(settings.openaiBaseUrl, settings.openaiKey, settings.openaiModel, CODE_SYSTEM, user, options);
-  }
-  if (!text.trim()) throw new AiError('The model sent back an empty answer. Try again.');
-  return { text: text.trim(), shortened };
+  // A tutor points the way and lets the learner write the fix themselves.
+  const system = settings.level === 'tutor' ? CODE_SYSTEM + TUTOR_RULES : CODE_SYSTEM;
+  return { text: await askText(settings, system, user, options), shortened };
 }

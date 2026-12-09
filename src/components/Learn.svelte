@@ -2,7 +2,7 @@
   // The Learn tab: open a cartridge file, play it, see what it draws, read its
   // program as assembly, and get an explanation in plain words.
   import BlockCanvas from './BlockCanvas.svelte';
-  import { AiError, isReady, loadSettings } from '../lib/ai';
+  import { AiError, allows, canUse, loadSettings } from '../lib/ai';
   import { explainProgram } from '../lib/ai/explain';
   import { spawnPoints, spriteHeight, spriteHitsWall, yMaxFor } from '../lib/codegen';
   import { analyzeInWorker, type Analysis } from '../lib/learn';
@@ -36,7 +36,8 @@
   let explaining = $state(false);
   let explanation = $state<{ text: string; shortened: boolean } | null>(null);
   let explainError = $state('');
-  let aiReady = $state(isReady(loadSettings()));
+  let aiReady = $state(canUse(loadSettings(), 'tutor'));
+  const aiOff = !allows(loadSettings(), 'tutor');
   let controller: AbortController | null = null;
 
   /** The cartridge being studied, by file name, or '' for the person's own game. */
@@ -57,7 +58,7 @@
       error = String((e as Error).message ?? e);
     } finally {
       busy = false;
-      aiReady = isReady(loadSettings());
+      aiReady = canUse(loadSettings(), 'tutor');
     }
   }
 
@@ -241,6 +242,7 @@
         {#each analysis.facts as fact}<li>{fact}</li>{/each}
       </ul>
 
+      {#if !aiOff}
       <div class="row">
         <button type="button" onclick={explain} disabled={explaining || !aiReady}>
           {explaining ? 'Thinking…' : 'Ask an AI model to explain the program'}
@@ -253,6 +255,7 @@
           <span class="muted">Optional. Sends the program listing to the service chosen on the AI helper tab.</span>
         {/if}
       </div>
+      {/if}
       {#if explainError}<p class="notice error" role="alert">{explainError}</p>{/if}
       {#if explanation}
         <div class="notice">

@@ -3,7 +3,7 @@
   // on the web. A play page is just the game; a landing page adds a picture,
   // words about the game, how to play, a download and credits.
   import { onMount } from 'svelte';
-  import { AiError, isReady, loadSettings, modelName } from '../lib/ai';
+  import { AiError, allows, canUse, loadSettings, modelName } from '../lib/ai';
   import { chooseFile, saveFile } from '../lib/files';
   import { addSource, ART_LICENCES, CODE_LICENCES, newId, today, type HeroKind, type Project } from '../lib/project';
   import { LICENCE_INFO, licenceNotice } from '../lib/licence';
@@ -19,7 +19,9 @@
   let busy = $state<'' | 'play' | 'landing' | 'draft'>('');
   let note = $state('');
   let error = $state('');
-  const aiReady = isReady(loadSettings());
+  // Writing the words for you is a suggestion, so the Tutor level does not offer it.
+  const aiReady = canUse(loadSettings(), 'suggest');
+  const aiAllowed = allows(loadSettings(), 'suggest');
   const steps = $derived(howToPlay(project));
   const copied = $derived(project.share.sources.filter((s) => s.kind === 'cartridge'));
   const hasAi = $derived(project.share.sources.some((s) => s.kind === 'ai'));
@@ -214,6 +216,7 @@
     <span>About the game</span>
     <textarea bind:value={project.share.description} rows="5" maxlength="4000" placeholder="A paragraph or two. Leave a blank line between paragraphs."></textarea>
   </label>
+  {#if aiAllowed}
   <div class="draft">
     <button type="button" class="small" onclick={draft} disabled={!aiReady || busy !== ''}>
       {busy === 'draft' ? 'Writing…' : 'Draft the tagline and words with AI'}
@@ -224,6 +227,7 @@
         : 'Optional. Choose a model on the AI helper tab to use this.'}
     </span>
   </div>
+  {/if}
 </div>
 
 <h3>Where things came from</h3>

@@ -260,6 +260,13 @@
       with your own key or by running one on your computer. The model never writes code. Cartwright checks
       what comes back, repairs what it can, and lists what it changed. Treat the result as a first draft.
     </p>
+    <p>
+      One setting decides how much it may do. <strong>Off</strong>: no AI anywhere. <strong>Tutor</strong>:
+      it answers questions with the steps to take and gives hints, but never changes your game or writes code
+      for you. <strong>Suggest</strong>: it also proposes a game or a change, shows what would change, and
+      waits for you to say yes. <strong>Build</strong>: it makes the change straight away, with an undo. A
+      teacher might choose Tutor; someone who wants a quick start, Build.
+    </p>
 
     <h3>Learn</h3>
     <p>
@@ -474,8 +481,9 @@
     <h3>AI is a choice</h3>
     <p>
       At the bottom of the Code tab you can ask an AI model to explain a program or help fix one. It is off
-      until you set a model up on the AI helper tab, and nothing else here depends on it. It can be wrong.
-      The build result is what the compiler really said.
+      until you set a model up on the AI helper tab, and nothing else here depends on it. At the Tutor level
+      it gives hints instead of corrected lines, so you write the fix yourself. It can be wrong. The build
+      result is what the compiler really said.
     </p>
   {:else if current === 'machine'}
     <p>

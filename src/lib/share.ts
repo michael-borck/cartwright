@@ -89,7 +89,8 @@ function cap(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-function ruleSentence(rule: Rule, other: string): string {
+/** A rule as one plain sentence, or '' for a rule that only plays sounds or flashes. */
+export function ruleSentence(rule: Rule, other: string): string {
   const when = {
     touch: `When you touch ${other}`,
     shot: `When your shot hits ${other}`,
