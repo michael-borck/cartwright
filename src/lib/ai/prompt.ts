@@ -46,6 +46,7 @@ Each rule is {"when": ..., "everySeconds": n, "scoreReaches": n, "edge": ..., "t
 "when" is one of:
 - "touch": the player touches the second sprite (counts once per touch).
 - "shot": a shot fired by "shoot" hits the second sprite (the shot is used up).
+- "hit": a shot fired by "enemy-shoot" hits the player (the shot is used up).
 - "fire": the fire button is pressed.
 - "timer": every "everySeconds" seconds (1-60). Set "everySeconds" to 1 for the other triggers.
 - "score": once a game, when the score first reaches "scoreReaches", one of ${SCORE_TARGETS.join(', ')}. Set "scoreReaches" to 100 for the other triggers.
@@ -66,6 +67,7 @@ Each step is {"do": ..., "points": n, "sound": ...}. "do" is one of:
 - "goal-random": the goal jumps to a random empty place.
 - "next-screen": only when the person has drawn more than one screen; it puts up the next one.
 - "shoot": the player fires a shot the way they last moved; one shot at a time. Use it on "fire".
+- "enemy-shoot": the second sprite fires a shot towards the player; one at a time. Use it on a "timer", and pair it with a "hit" rule (usually "lose-life"). Using it leaves thin gaps between the rows of walls, which Cartwright handles.
 - "enemy-faster" and "enemy-slower": the second sprite's pace goes up or down a step for the rest of the game (only if it moves).
 Always fill in "points" and "sound" even when the step does not use them (use 10 and "beep").
 
@@ -80,7 +82,7 @@ WHAT MAKES IT A GAME
 - Leave room to move. Do not wall off the player or the second sprite.
 
 WHAT IT CANNOT DO (YET)
-No more than two sprites, only the player shoots, no scrolling, no gravity or jumping, no text, no music. You cannot draw extra screens: the person draws those in the Screen tab, and "next-screen" only helps once they have. When the idea needs one of these, build the closest game these pieces allow and say plainly in "explanation" what you left out.
+No more than two sprites, no scrolling, no gravity or jumping, no text, no music. You cannot draw extra screens: the person draws those in the Screen tab, and "next-screen" only helps once they have. When the idea needs one of these, build the closest game these pieces allow and say plainly in "explanation" what you left out.
 
 "explanation" is for the person, in two to four short sentences of plain words: what the game is, how to play, and anything from their idea you had to leave out. Do not mention JSON, fields or code.
 

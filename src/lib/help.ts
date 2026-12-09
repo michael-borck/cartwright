@@ -200,6 +200,11 @@ export const TRIGGER_HELP: Record<TriggerType, { name: string; detail: string }>
     detail:
       'Runs when a shot from "Fire a shot" hits it, and the shot is used up. Add a step that moves the second sprite (back to its start, or somewhere random), or the next shot hits it in the same place.',
   },
+  hit: {
+    name: 'A shot from the second sprite hits the player',
+    detail:
+      'Runs when a shot from "The second sprite fires a shot" hits the player, and the shot is used up. Usually: lose a life and play a sound. Needs gaps between background rows (see the Screen tab).',
+  },
   fire: {
     name: 'The fire button is pressed',
     detail: 'Runs once for each press. Holding the button down does not repeat it.',
@@ -283,7 +288,12 @@ export const ACTION_HELP: Record<ActionType, { name: string; detail: string }> =
   shoot: {
     name: 'Fire a shot',
     detail:
-      'Sends a small shot the way the player last moved, faster than any sprite. One shot at a time: firing again does nothing until it hits something, a solid wall or the edge of the screen. The console draws a shot in the second sprite\'s colour, and only the player can shoot.',
+      'Sends a small shot the way the player last moved, faster than any sprite. One shot at a time: firing again does nothing until it hits something, a solid wall or the edge of the screen. With joined-up background rows the console draws it in the second sprite\'s colour; with gaps between rows, in the player\'s.',
+  },
+  'enemy-shoot': {
+    name: 'The second sprite fires a shot at the player',
+    detail:
+      'Sends a shot from the second sprite towards the player, straight across or straight up or down, whichever is the longer way. One shot at a time. Put it on a timer rule so it fires every few seconds. The console has only two shots: this one needs "Gaps between rows" ticked on the Screen tab, because joined-up rows use the other one. The player\'s shot is then drawn in the player\'s colour, and this one in the second sprite\'s.',
   },
   flash: {
     name: 'Flash the screen',

@@ -119,7 +119,7 @@ export interface Enemy {
   pace: Pace;
 }
 
-export type TriggerType = 'touch' | 'fire' | 'timer' | 'no-lives' | 'score' | 'wall' | 'edge' | 'place' | 'shot';
+export type TriggerType = 'touch' | 'fire' | 'timer' | 'no-lives' | 'score' | 'wall' | 'edge' | 'place' | 'shot' | 'hit';
 export type Edge = 'top' | 'bottom' | 'left' | 'right';
 export type ActionType =
   | 'score'
@@ -135,6 +135,7 @@ export type ActionType =
   | 'enemy-faster'
   | 'enemy-slower'
   | 'shoot'
+  | 'enemy-shoot'
   | 'next-screen';
 export type SoundName = 'beep' | 'coin' | 'zap' | 'boom';
 
@@ -191,6 +192,11 @@ export interface Project {
   playfield: boolean[][];
   /** When true, sprites can't move through the playfield. */
   solidWalls: boolean;
+  /**
+   * Thin gaps between background rows. batari Basic needs missile 0 to join
+   * the rows up, so leaving the gaps frees it for the second sprite's shot.
+   */
+  rowGaps: boolean;
   player: Player;
   enemy: Enemy;
   /** Lives at the start of a game (0 = this game doesn't use lives). */
@@ -320,7 +326,7 @@ export function defaultShare(): ShareInfo {
   };
 }
 
-export const TRIGGER_TYPES: TriggerType[] = ['touch', 'shot', 'fire', 'timer', 'score', 'wall', 'edge', 'place', 'no-lives'];
+export const TRIGGER_TYPES: TriggerType[] = ['touch', 'shot', 'hit', 'fire', 'timer', 'score', 'wall', 'edge', 'place', 'no-lives'];
 export const EDGES: Edge[] = ['top', 'bottom', 'left', 'right'];
 /** Scores a "when the score reaches" rule can wait for. */
 export const SCORE_TARGETS = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000];
@@ -335,6 +341,7 @@ export const ACTION_TYPES: ActionType[] = [
   'enemy-slower',
   'goal-random',
   'shoot',
+  'enemy-shoot',
   'next-screen',
   'flash',
   'sound',
@@ -377,6 +384,8 @@ export function describeTrigger(trigger: Trigger, enemyName: string): string {
       return 'the player reaches the goal';
     case 'shot':
       return `a shot hits ${enemyName}`;
+    case 'hit':
+      return `a shot from ${enemyName} hits the player`;
   }
 }
 
@@ -408,6 +417,8 @@ export function describeAction(action: Action, enemyName: string): string {
       return `make ${enemyName} slower`;
     case 'shoot':
       return 'fire a shot';
+    case 'enemy-shoot':
+      return `${enemyName} fires a shot at the player`;
     case 'next-screen':
       return 'go to the next screen';
   }
@@ -441,6 +452,7 @@ X..............................X
 X..............................X
 XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX`),
     solidWalls: true,
+    rowGaps: false,
     player: {
       sprite: {
         color: 0x1e,
@@ -531,6 +543,7 @@ export function blankProject(): Project {
     name: 'My game',
     playfield: emptyRows(PLAYFIELD_WIDTH, PLAYFIELD_HEIGHT),
     solidWalls: false,
+    rowGaps: false,
     player: { ...base.player, sprite: { color: 0x0e, rows: emptyRows(SPRITE_WIDTH, SPRITE_MAX_HEIGHT) }, speed: 1 },
     enemy: {
       ...base.enemy,

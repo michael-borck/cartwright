@@ -307,6 +307,103 @@ describe('shooting', () => {
   });
 });
 
+describe('the second sprite shoots back', () => {
+  /** The player on the left, the second sprite on the right, gaps between the rows. */
+  const duel = (detail: 'standard' | 'fine' = 'standard') => {
+    const p = room();
+    p.detail = detail;
+    p.playfield = emptyRows(PLAYFIELD_WIDTH, geometry(detail).rows);
+    p.rowGaps = true;
+    p.player.startX = 40;
+    p.enemy.enabled = true;
+    p.enemy.behavior = 'still';
+    p.enemy.startX = 110;
+    p.enemy.startY = 50;
+    p.rules = [rule('timer', [act('enemy-shoot')]), rule('hit', [act('sound', { sound: 'boom' })])];
+    return p;
+  };
+
+  for (const detail of ['standard', 'fine'] as const) {
+    it(`its shot flies at the player and the hit rule runs (${detail} background)`, async () => {
+      const game = await play(duel(detail));
+      const start = soundsStarted(game.runFrames(1) && game);
+      game.runFrames(150);
+      // A shot a second, each taking under a second to cross: at least two hits.
+      expect(soundsStarted(game) - start).toBeGreaterThanOrEqual(2);
+      keptTime(game);
+    });
+
+    it(`the player's shot still works with gaps between rows (${detail} background)`, async () => {
+      const p = duel(detail);
+      p.rules = [rule('fire', [act('shoot')]), rule('shot', [act('sound', { sound: 'zap' }), act('enemy-home')])];
+      const game = await play(p);
+      const start = soundsStarted(game.runFrames(1) && game);
+      game.hold('fire');
+      game.runFrames(3);
+      game.releaseAll();
+      game.runFrames(60);
+      expect(soundsStarted(game) - start).toBe(1);
+      keptTime(game);
+    });
+  }
+
+  it('aims up or down when the player is further that way', async () => {
+    const p = duel();
+    p.player.startX = 110;
+    p.player.startY = 85;
+    p.enemy.startY = 20;
+    const game = await play(p);
+    const start = soundsStarted(game.runFrames(1) && game);
+    game.runFrames(150);
+    expect(soundsStarted(game) - start).toBeGreaterThanOrEqual(2);
+  });
+
+  it('misses a player who is not in line', async () => {
+    const p = duel();
+    p.player.startY = 85;
+    p.enemy.startY = 20;
+    const game = await play(p);
+    const start = soundsStarted(game.runFrames(1) && game);
+    game.runFrames(150);
+    expect(soundsStarted(game) - start).toBe(0);
+  });
+
+  it('both shots can fly at once, with everything keeping time', async () => {
+    const p = duel();
+    p.rules.push(rule('fire', [act('shoot')]), rule('shot', [act('score')]));
+    p.scoreColor = 0x46;
+    const game = await play(p);
+    for (let i = 0; i < 6; i++) {
+      game.hold('fire');
+      game.runFrames(3);
+      game.releaseAll();
+      game.runFrames(30);
+    }
+    keptTime(game);
+  });
+
+  it('is skipped, with a warning, while the rows are joined', () => {
+    const p = duel();
+    p.rowGaps = false;
+    const { source, warnings } = generate(p);
+    expect(warnings.join(' ')).toMatch(/Gaps between rows/);
+    expect(source).toContain('no_blank_lines');
+    expect(source).not.toContain('eshotdir');
+  });
+
+  it('joined rows are the default, and gaps leave out no_blank_lines', () => {
+    expect(defaultProject().rowGaps).toBe(false);
+    expect(generate(duel()).source).not.toContain('no_blank_lines');
+  });
+
+  it('keeps the choice through saving and loading, and an AI design that shoots back gets the gaps', () => {
+    const p = duel();
+    expect(normalize(JSON.parse(JSON.stringify(p))).rowGaps).toBe(true);
+    const design = projectToDesign(p);
+    expect(designToProject(design).project.rowGaps).toBe(true);
+  });
+});
+
 describe('the next screen', () => {
   /** Two screens: a wall along the top of the first, along the bottom of the second. */
   const rooms = (detail: 'standard' | 'fine' = 'standard') => {

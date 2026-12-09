@@ -166,6 +166,7 @@ export function normalize(input: Partial<Project> | null | undefined): Project {
     .map((rows: unknown) => fitRows(rows, PLAYFIELD_WIDTH, geometry(p.detail).rows));
   p.player.sprite.rows = fitRows(p.player.sprite.rows, SPRITE_WIDTH, SPRITE_MAX_HEIGHT);
   p.enemy.sprite.rows = fitRows(p.enemy.sprite.rows, SPRITE_WIDTH, SPRITE_MAX_HEIGHT);
+  p.rowGaps = p.rowGaps === true;
   p.lives = Math.min(MAX_LIVES, Math.max(0, Math.round(num(p.lives, base.lives))));
   p.rules = fitRules(input?.rules) ?? base.rules;
   // Projects saved before the Music tab have no tune; they get the starter one, switched off.
