@@ -4,9 +4,11 @@
 // Mac, Credential Manager on Windows, the secret service on Linux), which
 // other programs and web pages cannot read without asking.
 //
-// In a browser there is no keychain a page can use. Anything a page saves can
-// be read by every other page on the same site address, so by default a key
-// is kept only in this tab and forgotten when it closes. "Remember on this
+// In a browser there is no keychain a page can use. What a page saves can be
+// read by any page on the same address (Cartwright has its own,
+// cartwright.retroverse.studio), by browser extensions and by anyone at the
+// computer, so by default a key is kept only in this tab and forgotten when
+// it closes. "Remember on this
 // computer" keeps it in the browser's storage, which the person chooses
 // knowing that.
 import { inDesktopApp } from '../files';

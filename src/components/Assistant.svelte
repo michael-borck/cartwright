@@ -222,8 +222,9 @@
         {#if place === 'tab'}
           The key is kept in this tab only and forgotten when you close it. Safest on a shared or school computer.
         {:else}
-          The key stays in this browser until you forget it. Other pages from the same web address could read it,
-          so use a key with a spending limit, or the desktop app, which keeps keys in the computer's keychain.
+          The key stays in this browser until you forget it. Anyone who uses this browser, and any browser
+          extension you have allowed to read pages, could find it. Use a key with a spending limit, or the
+          desktop app, which keeps keys in the computer's keychain.
         {/if}
       </p>
     {/if}
