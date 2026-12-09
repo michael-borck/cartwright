@@ -80,7 +80,7 @@ WHAT MAKES IT A GAME
 - Leave room to move. Do not wall off the player or the second sprite.
 
 WHAT IT CANNOT DO (YET)
-No shooting, no more than two sprites, no scrolling, no second screen, no gravity or jumping, no text, no music. When the idea needs one of these, build the closest game these pieces allow and say plainly in "explanation" what you left out.
+No more than two sprites, only the player shoots, no scrolling, no gravity or jumping, no text, no music. You cannot draw extra screens: the person draws those in the Screen tab, and "next-screen" only helps once they have. When the idea needs one of these, build the closest game these pieces allow and say plainly in "explanation" what you left out.
 
 "explanation" is for the person, in two to four short sentences of plain words: what the game is, how to play, and anything from their idea you had to leave out. Do not mention JSON, fields or code.
 

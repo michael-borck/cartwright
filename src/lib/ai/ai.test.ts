@@ -327,3 +327,44 @@ describe('explaining code someone is writing', () => {
     expect((server.calls[0].body.messages as { content: string }[])[1].content).toContain('Lines per frame: 270.');
   });
 });
+
+describe('AI levels', () => {
+  it('ranks each level above the one before', async () => {
+    const { allows } = await import('./index');
+    expect(allows({ level: 'off' }, 'tutor')).toBe(false);
+    expect(allows({ level: 'tutor' }, 'tutor')).toBe(true);
+    expect(allows({ level: 'tutor' }, 'suggest')).toBe(false);
+    expect(allows({ level: 'build' }, 'suggest')).toBe(true);
+  });
+
+  it('refuses to design a game below Suggest, without asking the network', async () => {
+    let called = false;
+    const fetch = (async () => {
+      called = true;
+      return new Response('{}');
+    }) as typeof globalThis.fetch;
+    await expect(designGame({ ...local(), level: 'tutor' }, { idea: 'a maze' }, { fetch })).rejects.toThrow(/does not change games/);
+    expect(called).toBe(false);
+  });
+
+  it('the tutor sends the game and the question, and gives back the answer', async () => {
+    const { askTutor } = await import('./tutor');
+    const { defaultProject } = await import('../project');
+    let body = '';
+    const fetch = (async (_url: string, init: RequestInit) => {
+      body = String(init.body);
+      return new Response(JSON.stringify({ choices: [{ message: { content: '1. Open the Rules tab.' } }] }));
+    }) as unknown as typeof globalThis.fetch;
+    const answer = await askTutor({ ...local(), level: 'tutor' }, defaultProject(), 'How do I add a coin?', { fetch });
+    expect(answer).toBe('1. Open the Rules tab.');
+    expect(body).toContain('How do I add a coin?');
+    expect(body).toContain('Ghost chases you.');
+    expect(body).toContain('You cannot change their game');
+  });
+
+  it('turned off, nothing is sent', async () => {
+    const { askTutor } = await import('./tutor');
+    const { defaultProject } = await import('../project');
+    await expect(askTutor({ ...local(), level: 'off' }, defaultProject(), 'hi')).rejects.toThrow(/turned off/);
+  });
+});

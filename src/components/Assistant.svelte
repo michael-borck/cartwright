@@ -1,6 +1,9 @@
 <script lang="ts">
-  // The AI helper: describe a game in words, get a project you can then edit.
-  import { AiError, designGame, isReady, loadSettings, modelName, saveSettings } from '../lib/ai';
+  // The AI helper. How much it may do is the level: off, a tutor that only
+  // explains, suggestions you accept or not, or building games outright.
+  import { AiError, allows, designGame, isReady, loadSettings, modelName, saveSettings, type AiLevel } from '../lib/ai';
+  import { askTutor } from '../lib/ai/tutor';
+  import { describeChanges } from '../lib/changes';
   import { forgetKeys, keyPlace, setRemember, type KeyPlace } from '../lib/ai/secrets';
   import { ANTHROPIC_MODELS } from '../lib/ai/models';
   import { OPENAI_PRESETS, listModels } from '../lib/ai/openai-compatible';
@@ -16,7 +19,25 @@
   const ready = $derived(isReady(settings));
   // Open the settings the first time; after that it only moves when the person moves it
   // (it must not snap shut while they are still typing a key).
-  let settingsOpen = $state(!isReady(loadSettings()));
+  let settingsOpen = $state(loadSettings().level !== 'off' && !isReady(loadSettings()));
+
+  const LEVELS: { id: AiLevel; name: string; what: string }[] = [
+    { id: 'off', name: 'Off', what: 'No AI anywhere in Cartwright. Nothing is sent.' },
+    { id: 'tutor', name: 'Tutor', what: 'Answers questions and gives hints. It never changes your game or writes code for you.' },
+    { id: 'suggest', name: 'Suggest', what: 'Also proposes a game or a change. You see what would change and choose whether to take it.' },
+    { id: 'build', name: 'Build', what: 'Also makes or changes a whole game straight away. You can undo it.' },
+  ];
+  function chooseLevel(level: AiLevel) {
+    settings.level = level;
+    clearAnswers();
+    if (level !== 'off' && !isReady(settings)) settingsOpen = true;
+  }
+  function clearAnswers() {
+    error = '';
+    result = null;
+    proposal = null;
+    tutorAnswer = '';
+  }
   let place = $state<KeyPlace>(keyPlace());
   function toggleRemember(on: boolean) {
     setRemember(on);
@@ -36,41 +57,72 @@
   let result = $state<{ explanation: string; notes: string[] } | null>(null);
   let previous = $state<Project | null>(null);
   let controller: AbortController | null = null;
+  /** At the Suggest level: the design waiting for a yes or no. */
+  let proposal = $state<{ project: Project; explanation: string; notes: string[]; changes: string[]; change: boolean } | null>(null);
+  let question = $state('');
+  let tutorAnswer = $state('');
 
-  async function ask() {
-    error = '';
-    result = null;
+  /** Runs one request with the clock, cancel button and error handling. */
+  async function working(job: (signal: AbortSignal) => Promise<void>) {
+    clearAnswers();
     busy = true;
     seconds = 0;
     const clock = setInterval(() => seconds++, 1000);
     controller = new AbortController();
     try {
-      const current = $state.snapshot(project) as Project;
-      const answer = await designGame(
-        $state.snapshot(settings),
-        { idea, change: mode === 'change' ? current : undefined },
-        { signal: controller.signal },
-      );
-      previous = current;
-      // The model does not write music, so the tune stays as it was.
-      project = changeDetail(
-        { ...answer.project, song: current.song, playSong: current.playSong, title: changeDetail(current, 'standard').title, share: current.share, moreScreens: current.moreScreens },
-        current.detail,
-      );
-      addSource(project.share, {
-        key: 'ai-design',
-        kind: 'ai',
-        what: mode === 'change' ? 'Changes to the design, from a description' : 'The first design (sprites, screen and rules), from a description',
-        from: `The AI helper, using ${modelName(settings)}, then edited by the designer`,
-      });
-      result = { explanation: answer.explanation, notes: answer.notes };
+      await job(controller.signal);
     } catch (e) {
-      error = e instanceof AiError ? e.message : `Something went wrong: ${(e as Error).message ?? e}`;
+      if ((e as Error).name !== 'AbortError') error = e instanceof AiError ? e.message : `Something went wrong: ${(e as Error).message ?? e}`;
     } finally {
       clearInterval(clock);
       controller = null;
       busy = false;
     }
+  }
+
+  function ask() {
+    return working(async (signal) => {
+      const current = $state.snapshot(project) as Project;
+      const change = mode === 'change';
+      const answer = await designGame($state.snapshot(settings), { idea, change: change ? current : undefined }, { signal });
+      // The model does not write music, title screens or extra screens, so those stay as they were.
+      const next = changeDetail(
+        { ...answer.project, song: current.song, playSong: current.playSong, title: changeDetail(current, 'standard').title, share: current.share, moreScreens: current.moreScreens },
+        current.detail,
+      );
+      if (settings.level === 'suggest') {
+        proposal = { project: next, explanation: answer.explanation, notes: answer.notes, changes: describeChanges(current, next), change };
+      } else {
+        take(current, next, change);
+        result = { explanation: answer.explanation, notes: answer.notes };
+      }
+    });
+  }
+
+  /** Puts a design in place of the current one, keeping the old one for undo. */
+  function take(current: Project, next: Project, change: boolean) {
+    previous = current;
+    project = next;
+    addSource(project.share, {
+      key: 'ai-design',
+      kind: 'ai',
+      what: change ? 'Changes to the design, from a description' : 'The first design (sprites, screen and rules), from a description',
+      from: `The AI helper, using ${modelName(settings)}, then edited by the designer`,
+    });
+  }
+
+  function accept() {
+    if (!proposal) return;
+    const { project: next, explanation, change } = proposal;
+    take($state.snapshot(project) as Project, $state.snapshot(next) as Project, change);
+    proposal = null;
+    result = { explanation, notes: [] };
+  }
+
+  function askQuestion() {
+    return working(async (signal) => {
+      tutorAnswer = await askTutor($state.snapshot(settings), $state.snapshot(project) as Project, question, { signal });
+    });
   }
 
   function undo() {
@@ -97,39 +149,109 @@
   const preset = $derived(OPENAI_PRESETS.find((p) => p.baseUrl === settings.openaiBaseUrl));
 </script>
 
-<p class="help">
-  Describe a game in your own words and an AI model will set up the sprites, screen and rules for you.
-  It is a starting point: everything it makes can be changed in the other tabs.
-</p>
+<fieldset class="levels">
+  <legend>How much should the AI do?</legend>
+  {#each LEVELS as l}
+    <label class="level" class:on={settings.level === l.id}>
+      <input type="radio" name="ai-level" checked={settings.level === l.id} onchange={() => chooseLevel(l.id)} disabled={busy} />
+      <span><strong>{l.name}</strong> {l.what}</span>
+    </label>
+  {/each}
+  <p class="muted">The level also decides what the AI may do on the Code, Learn and Share tabs.</p>
+</fieldset>
 
-<label class="visually-hidden" for="idea">Your idea</label>
-<textarea
-  id="idea"
-  rows="4"
-  bind:value={idea}
-  placeholder="A treasure hunt in a cave. I collect gold coins for 25 points each while a bat flies back and forth."
-  disabled={busy}
-></textarea>
+{#if settings.level === 'off'}
+  <p class="help">Cartwright works fully without AI. Choose another level if you want help from a model.</p>
+{:else if settings.level === 'tutor'}
+  <p class="help">
+    Ask how to make something, or why your game does what it does. The tutor answers with the steps to take
+    in Cartwright, and you make the changes yourself.
+  </p>
+  <label class="visually-hidden" for="question">Your question</label>
+  <textarea
+    id="question"
+    rows="3"
+    bind:value={question}
+    placeholder="How do I make the bat speed up each time I grab a coin?"
+    disabled={busy}
+  ></textarea>
+  <div class="row">
+    <button type="button" class="primary" onclick={askQuestion} disabled={busy || !ready || !question.trim()}>
+      {busy ? 'Thinking…' : 'Ask'}
+    </button>
+    {@render waiting()}
+  </div>
+{:else}
+  <p class="help">
+    Describe a game in your own words and an AI model will set up the sprites, screen and rules.
+    {settings.level === 'suggest' ? 'You see what it would change before anything happens.' : 'It is a starting point: everything it makes can be changed in the other tabs.'}
+  </p>
 
-<div class="row">
-  <label class="check"><input type="radio" bind:group={mode} value="new" disabled={busy} /> Make a new game</label>
-  <label class="check"><input type="radio" bind:group={mode} value="change" disabled={busy} /> Change my current game</label>
-</div>
+  <label class="visually-hidden" for="idea">Your idea</label>
+  <textarea
+    id="idea"
+    rows="4"
+    bind:value={idea}
+    placeholder="A treasure hunt in a cave. I collect gold coins for 25 points each while a bat flies back and forth."
+    disabled={busy}
+  ></textarea>
 
-<div class="row">
-  <button type="button" class="primary" onclick={ask} disabled={busy || !ready || !idea.trim()}>
-    {busy ? 'Thinking…' : mode === 'new' ? 'Make it' : 'Change it'}
-  </button>
+  <div class="row">
+    <label class="check"><input type="radio" bind:group={mode} value="new" disabled={busy} /> Make a new game</label>
+    <label class="check"><input type="radio" bind:group={mode} value="change" disabled={busy} /> Change my current game</label>
+  </div>
+
+  <div class="row">
+    <button type="button" class="primary" onclick={ask} disabled={busy || !ready || !idea.trim()}>
+      {busy ? 'Thinking…' : settings.level === 'suggest' ? 'Suggest it' : mode === 'new' ? 'Make it' : 'Change it'}
+    </button>
+    {@render waiting()}
+  </div>
+{/if}
+
+{#snippet waiting()}
   {#if busy}
     <button type="button" class="quiet" onclick={() => controller?.abort()}>Cancel</button>
     <span class="muted" role="status">{seconds}s. A model running on your own computer can take a couple of minutes.</span>
   {:else if !ready}
     <span class="muted">Choose an AI model below first.</span>
   {/if}
-</div>
+{/snippet}
 
 {#if error}
   <p class="notice error" role="alert">{error}</p>
+{/if}
+
+{#if tutorAnswer}
+  <div class="notice" role="status">
+    <p class="answer">{tutorAnswer}</p>
+    <p class="muted">An AI model wrote this. It can be wrong: press Play to check.</p>
+  </div>
+{/if}
+
+{#if proposal}
+  <div class="notice" role="status">
+    <strong>{proposal.change ? 'Suggested changes' : 'A suggested new game'}</strong>
+    {#if proposal.explanation}<p>{proposal.explanation}</p>{/if}
+    {#if proposal.changes.length}
+      <p class="muted">Compared with your game now:</p>
+      <ul>
+        {#each proposal.changes as line}<li>{line}</li>{/each}
+      </ul>
+    {:else}
+      <p class="muted">It would not change anything in your game.</p>
+    {/if}
+    {#if proposal.notes.length}
+      <p class="muted">Cartwright had to adjust a few things the model sent:</p>
+      <ul>
+        {#each proposal.notes as note}<li>{note}</li>{/each}
+      </ul>
+    {/if}
+    <div class="row">
+      <button type="button" class="primary small" onclick={accept} disabled={!proposal.changes.length}>Use it</button>
+      <button type="button" class="small" onclick={() => (proposal = null)}>No thanks</button>
+    </div>
+  </div>
 {/if}
 
 {#if result}
@@ -232,8 +354,7 @@
   </div>
 
   <p class="muted">
-    Your idea, and your game when you ask for a change, are sent to the service you choose and nowhere else.
-    Keys are kept only in this browser.
+    What you ask, and a description of your game, are sent to the service you choose and nowhere else.
   </p>
 </details>
 
@@ -315,6 +436,37 @@
     min-width: 0;
     max-width: 360px;
     padding: 6px 10px;
+  }
+  .levels {
+    margin: 6px 0 14px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .levels legend {
+    padding: 0 4px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .level {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 4px 0;
+    font-size: 14px;
+  }
+  .level span {
+    color: var(--text-muted);
+  }
+  .level strong {
+    color: var(--text);
+    margin-right: 4px;
+  }
+  .levels .muted {
+    margin: 6px 0 0;
+  }
+  .answer {
+    white-space: pre-wrap;
   }
   .visually-hidden {
     position: absolute;

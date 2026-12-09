@@ -3,7 +3,7 @@ import { designToProject, projectToDesign, type DesignResult } from '../design';
 import { generate } from '../codegen';
 import type { Project } from '../project';
 import { DEFAULT_ANTHROPIC_MODEL } from './models';
-import { OPENAI_PRESETS, askOpenAiCompatible } from './openai-compatible';
+import { OPENAI_PRESETS, askOpenAiCompatible, askOpenAiText } from './openai-compatible';
 import { getKey, loadKeys, setKey } from './secrets';
 import { AiError, type AskOptions } from './types';
 
@@ -11,8 +11,25 @@ export { AiError } from './types';
 
 export type Provider = 'anthropic' | 'openai';
 
+/**
+ * How much the AI may do, from nothing to building whole games. Each level
+ * allows everything the one before it does.
+ * - off: nothing is ever sent.
+ * - tutor: explains and gives hints; never changes the game or writes code for you.
+ * - suggest: also proposes changes, which you look over and accept or turn down.
+ * - build: also makes or changes a whole game straight away (with undo).
+ */
+export type AiLevel = 'off' | 'tutor' | 'suggest' | 'build';
+export const AI_LEVELS: AiLevel[] = ['off', 'tutor', 'suggest', 'build'];
+
+/** True when the level allows what `need` allows. */
+export function allows(settings: Pick<AiSettings, 'level'>, need: AiLevel): boolean {
+  return AI_LEVELS.indexOf(settings.level) >= AI_LEVELS.indexOf(need);
+}
+
 /** The keys are kept apart from the rest: see ./secrets. */
 export interface AiSettings {
+  level: AiLevel;
   provider: Provider;
   anthropicKey: string;
   anthropicModel: string;
@@ -23,6 +40,7 @@ export interface AiSettings {
 
 export function defaultSettings(): AiSettings {
   return {
+    level: 'suggest',
     provider: 'anthropic',
     anthropicKey: '',
     anthropicModel: DEFAULT_ANTHROPIC_MODEL,
@@ -38,7 +56,12 @@ const SETTINGS_KEY = 'cartwright.ai';
 function readSaved(): Partial<AiSettings> {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (raw) return JSON.parse(raw) as Partial<AiSettings>;
+    if (raw) {
+      const saved = JSON.parse(raw) as Partial<AiSettings>;
+      // Saved before there were levels: keep the helper working as it did.
+      if (!AI_LEVELS.includes(saved.level as AiLevel)) saved.level = 'build';
+      return saved;
+    }
   } catch {
     // No storage, or nothing saved: use the defaults.
   }
@@ -75,6 +98,7 @@ export function saveSettings(settings: AiSettings): void {
   if (settings.openaiKey.trim() !== getKey('openai')) void setKey('openai', settings.openaiKey);
 }
 
+/** True when a model is set up. Whether the level allows a use is `allows`. */
 export function isReady(settings: AiSettings): boolean {
   return settings.provider === 'anthropic'
     ? settings.anthropicKey.trim() !== ''
@@ -94,8 +118,28 @@ export interface Ask {
   change?: Project;
 }
 
+/** True when the level allows `need` and a model is set up. */
+export function canUse(settings: AiSettings, need: AiLevel): boolean {
+  return allows(settings, need) && isReady(settings);
+}
+
+/** Asks the chosen model for plain text. */
+export async function askText(settings: AiSettings, system: string, user: string, options: AskOptions = {}): Promise<string> {
+  if (settings.level === 'off') throw new AiError('The AI is turned off. Choose a level on the AI helper tab.');
+  let text: string;
+  if (settings.provider === 'anthropic') {
+    const { askAnthropicText } = await import('./anthropic');
+    text = await askAnthropicText(settings.anthropicKey, settings.anthropicModel.trim() || DEFAULT_ANTHROPIC_MODEL, system, user, options);
+  } else {
+    text = await askOpenAiText(settings.openaiBaseUrl, settings.openaiKey, settings.openaiModel, system, user, options);
+  }
+  if (!text.trim()) throw new AiError('The model sent back an empty answer. Try again.');
+  return text.trim();
+}
+
 /** Asks the chosen model, then checks and repairs what comes back. */
 export async function designGame(settings: AiSettings, ask: Ask, options: AskOptions = {}): Promise<DesignResult> {
+  if (!allows(settings, 'suggest')) throw new AiError('The AI level chosen does not change games. Choose Suggest or Build on the AI helper tab.');
   if (!ask.idea.trim()) throw new AiError('Describe the game you want first.');
   const request = { idea: ask.idea, current: ask.change ? projectToDesign(ask.change) : undefined };
 

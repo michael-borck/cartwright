@@ -3,7 +3,7 @@
   // is wrong with it in plain words, and run it in the same game screen.
   import { untrack } from 'svelte';
   import CodeEditor from './CodeEditor.svelte';
-  import { AiError, isReady, loadSettings } from '../lib/ai';
+  import { AiError, allows, canUse, loadSettings } from '../lib/ai';
   import { explainSource } from '../lib/ai/explain';
   import { setCartridge, sizeName, type CartridgeSize } from '../lib/cartridge';
   import { generate } from '../lib/codegen';
@@ -184,11 +184,14 @@
   let aiText = $state('');
   let aiError = $state('');
   let aiBusy = $state(false);
-  let aiReady = $state(isReady(loadSettings()));
+  let aiReady = $state(canUse(loadSettings(), 'tutor'));
+  // Off hides this part; a tutor gives hints instead of corrected lines.
+  const aiOff = !allows(loadSettings(), 'tutor');
+  const tutor = loadSettings().level === 'tutor';
   let controller: AbortController | null = null;
 
   async function askAi() {
-    aiReady = isReady(loadSettings());
+    aiReady = canUse(loadSettings(), 'tutor');
     if (!aiReady) return;
     aiBusy = true;
     aiError = '';
@@ -333,12 +336,13 @@
   </details>
 {/if}
 
+{#if !aiOff}
 <details class="more-code">
   <summary>Ask an AI model about this program (optional)</summary>
   {#if aiReady}
     <div class="row">
       <button type="button" class="small" onclick={askAi} disabled={aiBusy || building}>
-        {aiBusy ? 'Thinking…' : needsFixing ? 'Help me fix it' : 'Explain this program'}
+        {aiBusy ? 'Thinking…' : needsFixing ? (tutor ? 'Give me a hint' : 'Help me fix it') : 'Explain this program'}
       </button>
       {#if aiBusy}<button type="button" class="small quiet" onclick={() => controller?.abort()}>Cancel</button>{/if}
       <span class="muted">Your program is sent to the model you chose on the AI helper tab, and nowhere else.</span>
@@ -346,7 +350,7 @@
   {:else}
     <p class="muted">
       Nothing here needs AI. If you want it, choose a model on the AI helper tab first, then come back.
-      <button type="button" class="more" onclick={() => (aiReady = isReady(loadSettings()))}>I have done that</button>
+      <button type="button" class="more" onclick={() => (aiReady = canUse(loadSettings(), 'tutor'))}>I have done that</button>
     </p>
   {/if}
   {#if aiError}<p class="notice bad" role="alert">{aiError}</p>{/if}
@@ -355,6 +359,7 @@
     <p class="muted">An AI model wrote this. It can be wrong. The build result above is what the compiler really said.</p>
   {/if}
 </details>
+{/if}
 
 <style>
   .help,
