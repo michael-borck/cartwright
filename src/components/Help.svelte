@@ -25,6 +25,7 @@
     geometry,
     PLAYFIELD_HEIGHT,
     PLAYFIELD_WIDTH,
+    MAX_SCREENS,
     SCORE_STEPS,
     SOUND_NAMES,
     SPRITE_MAX_HEIGHT,
@@ -311,15 +312,26 @@
     </table>
   {:else if current === 'limits'}
     <p>
-      The Sprites, Screen and Rules tabs make one kind of game well. Here is what they cannot make yet. The
-      Code tab can do all of it, because there you write the program yourself.
+      The Sprites, Screen and Rules tabs make one kind of game well. Here is what they cannot make yet, and
+      where to go when your game needs more.
+    </p>
+    <h3>Three steps, each with more power</h3>
+    <ol>
+      <li><strong>The tabs and rule cards.</strong> Quick, and hard to get wrong: Cartwright writes the program, keeps it on time and fits it on the cartridge. The price is the limits below.</li>
+      <li><strong>batari Basic, on the Code tab.</strong> Every game made on the tabs is a batari Basic program, and you can carry on from it: more sprites' worth of tricks, numbers of your own, rules inside rules, animation. batari Basic still draws the picture for you, so some things stay out of reach.</li>
+      <li><strong>Assembly language, also on the Code tab.</strong> What the original games were written in. Nothing is decided for you, so anything the console can do, you can do, including the drawing code itself. It is the slowest way to make a game and the easiest to get wrong.</li>
+    </ol>
+    <p class="muted">
+      Moving up a step is one way: changes made in the code do not go back to the tabs. On the Code tab,
+      <strong>Copy the code of your game here</strong> starts from a copy, and the tabs keep the original.
     </p>
     <h3>Pictures</h3>
     <ul>
-      <li>Two sprites: the player and one other. No crowds of enemies, no bullets.</li>
+      <li>Two sprites: the player and one other. No crowds of enemies.</li>
       <li>Each sprite is one colour and one picture. It does not animate.</li>
       <li>The background is {PLAYFIELD_WIDTH} by {PLAYFIELD_HEIGHT} blocks, or {PLAYFIELD_WIDTH} by {geometry('fine').rows} with the fine background, in one colour, and it never changes during the game.</li>
-      <li>One screen. No rooms to walk between and no scrolling.</li>
+      <li>Up to {MAX_SCREENS} screens, each with its own walls, in a set order: "go to the next screen" always goes forward, and after the last comes back to the first. No going back a screen, no map, and no scrolling.</li>
+      <li>The sprites, the goal and the places things appear at random belong to the first screen.</li>
     </ul>
     <h3>Rules</h3>
     <ul>

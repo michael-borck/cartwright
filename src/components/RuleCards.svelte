@@ -23,8 +23,10 @@
     solidWalls: boolean;
     /** True when the second sprite moves by itself, so its speed can change. */
     enemyMoves: boolean;
+    /** How many screens the game has. */
+    screens: number;
   }
-  let { rules = $bindable(), enemyName, lives, enemyOn, solidWalls, enemyMoves }: Props = $props();
+  let { rules = $bindable(), enemyName, lives, enemyOn, solidWalls, enemyMoves, screens }: Props = $props();
 
   const name = $derived(enemyName.trim() || 'the second sprite');
 
@@ -56,6 +58,7 @@
       'enemy-faster': `make ${name} faster`,
       'enemy-slower': `make ${name} slower`,
       shoot: 'fire a shot',
+      'next-screen': 'go to the next screen',
     })[type];
 
   const scores = $derived(rules.some((r) => r.then.some((a) => a.type === 'score')));
@@ -76,6 +79,7 @@
     if ((type === 'lose-life' || type === 'gain-life') && lives === 0) return 'the game has no lives';
     if (rule.when.type === 'no-lives' && type === 'lose-life') return 'there are none left to lose';
     if ((type === 'enemy-home' || type === 'enemy-random') && !enemyOn) return `${name} is switched off`;
+    if (type === 'next-screen' && screens < 2) return 'there is only one screen (add one on the Screen tab)';
     if ((type === 'enemy-faster' || type === 'enemy-slower') && !enemyMoves) return `${name} does not move (choose how it moves on the Sprites tab)`;
     return null;
   };

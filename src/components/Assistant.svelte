@@ -43,7 +43,7 @@
       previous = current;
       // The model does not write music, so the tune stays as it was.
       project = changeDetail(
-        { ...answer.project, song: current.song, playSong: current.playSong, title: changeDetail(current, 'standard').title, share: current.share },
+        { ...answer.project, song: current.song, playSong: current.playSong, title: changeDetail(current, 'standard').title, share: current.share, moreScreens: current.moreScreens },
         current.detail,
       );
       addSource(project.share, {

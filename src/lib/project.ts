@@ -76,6 +76,7 @@ export function changeDetail(project: Project, to: Detail): Project {
     ...project,
     detail: to,
     playfield: regrid(project.playfield, from, to, geometry(to).rows),
+    moreScreens: (project.moreScreens ?? []).map((rows) => regrid(rows, from, to, geometry(to).rows)),
     title: { ...project.title, picture: regrid(project.title.picture, from, to, titlePictureHeight(to)) },
   };
 }
@@ -133,7 +134,8 @@ export type ActionType =
   | 'goal-random'
   | 'enemy-faster'
   | 'enemy-slower'
-  | 'shoot';
+  | 'shoot'
+  | 'next-screen';
 export type SoundName = 'beep' | 'coin' | 'zap' | 'boom';
 
 /** "When ..." Every field is always present so forms can bind to it. */
@@ -204,7 +206,15 @@ export interface Project {
   share: ShareInfo;
   /** The goal: a small block the player can reach, used by "reaches the goal" rules. */
   goal: Goal;
+  /** Screens after the first (which is `playfield`), reached by "go to the next screen". */
+  moreScreens: boolean[][][];
 }
+
+/** One screen plus up to three more: each costs cartridge space, not memory. */
+export const MAX_SCREENS = 4;
+
+/** Every screen's walls, the first one first. */
+export const allScreens = (project: Pick<Project, 'playfield' | 'moreScreens'>) => [project.playfield, ...project.moreScreens];
 
 /** Where the goal is, in the same units as a sprite's start (y is its bottom row). */
 export interface Goal {
@@ -325,6 +335,7 @@ export const ACTION_TYPES: ActionType[] = [
   'enemy-slower',
   'goal-random',
   'shoot',
+  'next-screen',
   'flash',
   'sound',
   'game-over',
@@ -397,6 +408,8 @@ export function describeAction(action: Action, enemyName: string): string {
       return `make ${enemyName} slower`;
     case 'shoot':
       return 'fire a shot';
+    case 'next-screen':
+      return 'go to the next screen';
   }
 }
 
@@ -494,6 +507,7 @@ X.XX.XX.`),
     title: defaultTitle(),
     share: defaultShare(),
     goal: { x: 121, y: 40 },
+    moreScreens: [],
   };
 }
 

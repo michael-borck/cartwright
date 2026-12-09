@@ -64,6 +64,7 @@ Each step is {"do": ..., "points": n, "sound": ...}. "do" is one of:
 - "gain-life": one more life, only in a game with lives.
 - "flash": the screen flashes white for a moment.
 - "goal-random": the goal jumps to a random empty place.
+- "next-screen": only when the person has drawn more than one screen; it puts up the next one.
 - "shoot": the player fires a shot the way they last moved; one shot at a time. Use it on "fire".
 - "enemy-faster" and "enemy-slower": the second sprite's pace goes up or down a step for the rest of the game (only if it moves).
 Always fill in "points" and "sound" even when the step does not use them (use 10 and "beep").
