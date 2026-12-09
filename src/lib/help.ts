@@ -620,4 +620,15 @@ export const READING: { heading: string; items: Reading[] }[] = [
       },
     ],
   },
+  {
+    heading: 'Designing with AI',
+    items: [
+      {
+        title: 'Design the Game, Direct the AI',
+        by: 'Michael Borck, who made Cartwright',
+        url: 'https://michael-borck.github.io/design-the-game-direct-ai/',
+        why: 'A free online book on designing 2600 games and directing AI models to build them. A chapter covers Cartwright and how to choose how much the AI does.',
+      },
+    ],
+  },
 ];

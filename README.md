@@ -302,6 +302,8 @@ program this machine and wrote it down. The full list, with licences and a
 short history of the 2600 homebrew scene, is in
 [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md), along with who made Cartwright and
 how: with generative AI models, reviewed, edited and approved by the author.
+The book [*Design the Game, Direct the AI*](https://michael-borck.github.io/design-the-game-direct-ai/)
+has a chapter on Cartwright.
 
 Atari and Atari 2600 are trademarks of Atari Interactive, Inc. Cartwright is
 not affiliated with or endorsed by Atari.
