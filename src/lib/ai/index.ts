@@ -2,13 +2,14 @@
 import { designToProject, projectToDesign, type DesignResult } from '../design';
 import { generate } from '../codegen';
 import type { Project } from '../project';
-import { DEFAULT_ANTHROPIC_MODEL } from './models';
-import { OPENAI_PRESETS, askOpenAiCompatible, askOpenAiText } from './openai-compatible';
+import { ANTHROPIC_URL, DEFAULT_ANTHROPIC_MODEL, isAnthropicItself } from './models';
+import { OPENAI_PRESETS, askOpenAiCompatible, askOpenAiText, listModels } from './openai-compatible';
 import { getKey, loadKeys, setKey } from './secrets';
 import { AiError, type AskOptions } from './types';
 
 export { AiError } from './types';
 
+/** Which API format the service speaks: Anthropic's Messages, or OpenAI's chat completions. */
 export type Provider = 'anthropic' | 'openai';
 
 /**
@@ -31,6 +32,7 @@ export function allows(settings: Pick<AiSettings, 'level'>, need: AiLevel): bool
 export interface AiSettings {
   level: AiLevel;
   provider: Provider;
+  anthropicBaseUrl: string;
   anthropicKey: string;
   anthropicModel: string;
   openaiBaseUrl: string;
@@ -42,6 +44,7 @@ export function defaultSettings(): AiSettings {
   return {
     level: 'suggest',
     provider: 'anthropic',
+    anthropicBaseUrl: ANTHROPIC_URL,
     anthropicKey: '',
     anthropicModel: DEFAULT_ANTHROPIC_MODEL,
     openaiBaseUrl: OPENAI_PRESETS[0].baseUrl,
@@ -101,14 +104,14 @@ export function saveSettings(settings: AiSettings): void {
 /** True when a model is set up. Whether the level allows a use is `allows`. */
 export function isReady(settings: AiSettings): boolean {
   return settings.provider === 'anthropic'
-    ? settings.anthropicKey.trim() !== ''
+    ? settings.anthropicKey.trim() !== '' && (isAnthropicItself(settings.anthropicBaseUrl) || settings.anthropicModel.trim() !== '')
     : settings.openaiBaseUrl.trim() !== '' && settings.openaiModel.trim() !== '';
 }
 
 /** The model the settings will use, as a person would name it. */
 export function modelName(settings: AiSettings): string {
   return settings.provider === 'anthropic'
-    ? settings.anthropicModel.trim() || 'Claude'
+    ? settings.anthropicModel.trim() || (isAnthropicItself(settings.anthropicBaseUrl) ? 'Claude' : 'a model in the Anthropic format')
     : settings.openaiModel.trim() || 'a model in the OpenAI chat format';
 }
 
@@ -123,13 +126,46 @@ export function canUse(settings: AiSettings, need: AiLevel): boolean {
   return allows(settings, need) && isReady(settings);
 }
 
+function anthropicConnection(settings: AiSettings) {
+  const baseUrl = settings.anthropicBaseUrl.trim() || ANTHROPIC_URL;
+  const model = settings.anthropicModel.trim() || (isAnthropicItself(baseUrl) ? DEFAULT_ANTHROPIC_MODEL : '');
+  return { baseUrl, apiKey: settings.anthropicKey, model };
+}
+
+/** The models the chosen service offers. */
+export async function findModels(settings: AiSettings, options: AskOptions = {}): Promise<string[]> {
+  if (settings.provider === 'anthropic') {
+    const { listAnthropicModels } = await import('./anthropic');
+    return listAnthropicModels(anthropicConnection(settings), options);
+  }
+  return listModels(settings.openaiBaseUrl, settings.openaiKey, options);
+}
+
+/**
+ * Sends the smallest possible request, to show the address, key and model
+ * all work before the person relies on them. Works at any level but Off,
+ * since the person asked for it.
+ */
+export async function testConnection(settings: AiSettings, options: AskOptions = {}): Promise<{ reply: string; seconds: number }> {
+  const started = Date.now();
+  const system = 'This is a connection test. Reply with the single word: ready';
+  let reply: string;
+  if (settings.provider === 'anthropic') {
+    const { askAnthropicText } = await import('./anthropic');
+    reply = await askAnthropicText(anthropicConnection(settings), system, 'Test', options, 20);
+  } else {
+    reply = await askOpenAiText(settings.openaiBaseUrl, settings.openaiKey, settings.openaiModel, system, 'Test', options);
+  }
+  return { reply: reply.trim().slice(0, 80), seconds: Math.round((Date.now() - started) / 100) / 10 };
+}
+
 /** Asks the chosen model for plain text. */
 export async function askText(settings: AiSettings, system: string, user: string, options: AskOptions = {}): Promise<string> {
   if (settings.level === 'off') throw new AiError('The AI is turned off. Choose a level on the AI helper tab.');
   let text: string;
   if (settings.provider === 'anthropic') {
     const { askAnthropicText } = await import('./anthropic');
-    text = await askAnthropicText(settings.anthropicKey, settings.anthropicModel.trim() || DEFAULT_ANTHROPIC_MODEL, system, user, options);
+    text = await askAnthropicText(anthropicConnection(settings), system, user, options);
   } else {
     text = await askOpenAiText(settings.openaiBaseUrl, settings.openaiKey, settings.openaiModel, system, user, options);
   }
@@ -147,7 +183,7 @@ export async function designGame(settings: AiSettings, ask: Ask, options: AskOpt
   if (settings.provider === 'anthropic') {
     // Loaded only when used, so the Anthropic SDK is not part of the first page load.
     const { askAnthropic } = await import('./anthropic');
-    raw = await askAnthropic(settings.anthropicKey, settings.anthropicModel.trim() || DEFAULT_ANTHROPIC_MODEL, request, options);
+    raw = await askAnthropic(anthropicConnection(settings), request, options);
   } else {
     raw = await askOpenAiCompatible(settings.openaiBaseUrl, settings.openaiKey, settings.openaiModel, request, options);
   }

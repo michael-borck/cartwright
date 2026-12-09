@@ -5,8 +5,9 @@
   import { askTutor } from '../lib/ai/tutor';
   import { describeChanges } from '../lib/changes';
   import { forgetKeys, keyPlace, setRemember, type KeyPlace } from '../lib/ai/secrets';
-  import { ANTHROPIC_MODELS } from '../lib/ai/models';
-  import { OPENAI_PRESETS, listModels } from '../lib/ai/openai-compatible';
+  import { findModels as askForModels, testConnection } from '../lib/ai';
+  import { ANTHROPIC_MODELS, ANTHROPIC_PRESETS, isAnthropicItself } from '../lib/ai/models';
+  import { OPENAI_PRESETS } from '../lib/ai/openai-compatible';
   import { addSource, changeDetail, type Project } from '../lib/project';
 
   interface Props {
@@ -133,20 +134,55 @@
   }
 
   // ---- Settings ----
+  // One format menu; the fields below are the same for both: service, address, key, model.
+  const presets = $derived(settings.provider === 'anthropic' ? ANTHROPIC_PRESETS : OPENAI_PRESETS);
+  const address = $derived(settings.provider === 'anthropic' ? settings.anthropicBaseUrl : settings.openaiBaseUrl);
+  function setAddress(url: string) {
+    if (settings.provider === 'anthropic') settings.anthropicBaseUrl = url;
+    else settings.openaiBaseUrl = url;
+    forgetFindings();
+  }
+  const preset = $derived(presets.find((p) => p.baseUrl.replace(/\/+$/, '') === address.trim().replace(/\/+$/, '')));
+  const suggested = $derived(settings.provider === 'anthropic' && isAnthropicItself(settings.anthropicBaseUrl) ? ANTHROPIC_MODELS : []);
+
   let models = $state<string[]>([]);
   let modelsNote = $state('');
+  let testNote = $state<{ good: boolean; text: string } | null>(null);
+  let testing = $state(false);
+  function forgetFindings() {
+    models = [];
+    modelsNote = '';
+    testNote = null;
+  }
+
   async function findModels() {
     modelsNote = 'Looking…';
     try {
-      models = await listModels(settings.openaiBaseUrl, settings.openaiKey);
-      modelsNote = models.length ? `Found ${models.length}.` : 'The server listed no models.';
-      if (models.length && !settings.openaiModel) settings.openaiModel = models[0];
+      models = await askForModels($state.snapshot(settings));
+      modelsNote = models.length ? `Found ${models.length}. Pick one in the Model box.` : 'The service listed no models.';
+      const model = settings.provider === 'anthropic' ? settings.anthropicModel : settings.openaiModel;
+      if (models.length && !models.includes(model.trim())) {
+        if (settings.provider === 'anthropic') settings.anthropicModel = models[0];
+        else settings.openaiModel = models[0];
+      }
     } catch (e) {
       models = [];
       modelsNote = e instanceof AiError ? e.message : 'Could not get the list.';
     }
   }
-  const preset = $derived(OPENAI_PRESETS.find((p) => p.baseUrl === settings.openaiBaseUrl));
+
+  async function test() {
+    testing = true;
+    testNote = null;
+    try {
+      const { reply, seconds } = await testConnection($state.snapshot(settings));
+      testNote = { good: true, text: `It works. ${modelName(settings)} answered "${reply}" in ${seconds} seconds.` };
+    } catch (e) {
+      testNote = { good: false, text: e instanceof AiError ? e.message : `It did not work: ${(e as Error).message ?? e}` };
+    } finally {
+      testing = false;
+    }
+  }
 </script>
 
 <fieldset class="levels">
@@ -273,64 +309,80 @@
 <details class="settings" bind:open={settingsOpen}>
   <summary>AI model settings</summary>
 
-  <div class="row">
-    <label class="check"><input type="radio" bind:group={settings.provider} value="anthropic" /> Claude (Anthropic)</label>
-    <label class="check"><input type="radio" bind:group={settings.provider} value="openai" /> Another model, including ones on this computer</label>
-  </div>
+  <label class="field">
+    <span>API format</span>
+    <select bind:value={settings.provider} onchange={forgetFindings}>
+      <option value="anthropic">Anthropic-compatible</option>
+      <option value="openai">OpenAI-compatible</option>
+    </select>
+  </label>
+  <label class="field">
+    <span>Service</span>
+    <select
+      value={preset?.baseUrl ?? ''}
+      onchange={(e) => {
+        const url = (e.currentTarget as HTMLSelectElement).value;
+        if (url) setAddress(url);
+      }}
+    >
+      {#each presets as p}<option value={p.baseUrl}>{p.label}</option>{/each}
+      <option value="">Another service (type its address)</option>
+    </select>
+  </label>
+  <label class="field">
+    <span>Address</span>
+    <input value={address} oninput={(e) => setAddress((e.currentTarget as HTMLInputElement).value)} placeholder={settings.provider === 'anthropic' ? 'https://api.anthropic.com' : 'https://api.openai.com/v1'} />
+  </label>
+  {#if preset?.note}<p class="muted note">{preset.note}</p>{/if}
 
   {#if settings.provider === 'anthropic'}
     <label class="field">
       <span>API key</span>
-      <input type="password" autocomplete="off" bind:value={settings.anthropicKey} placeholder="sk-ant-…" />
+      <input type="password" autocomplete="off" bind:value={settings.anthropicKey} oninput={() => (testNote = null)} />
     </label>
     <label class="field">
       <span>Model</span>
-      <input list="anthropic-models" bind:value={settings.anthropicModel} />
-      <datalist id="anthropic-models">
-        {#each ANTHROPIC_MODELS as m}<option value={m}></option>{/each}
-      </datalist>
-    </label>
-    <p class="muted">
-      You need your own key from the <a href="https://console.anthropic.com/" target="_blank" rel="noreferrer">Anthropic Console</a>.
-      Each request is billed to that key. A Claude subscription cannot be used here.
-    </p>
-  {:else}
-    <label class="field">
-      <span>Service</span>
-      <select
-        value={preset?.baseUrl ?? ''}
-        onchange={(e) => {
-          const url = (e.currentTarget as HTMLSelectElement).value;
-          if (url) settings.openaiBaseUrl = url;
-          models = [];
-          modelsNote = '';
-        }}
-      >
-        {#each OPENAI_PRESETS as p}<option value={p.baseUrl}>{p.label}</option>{/each}
-        <option value="">Other</option>
-      </select>
-    </label>
-    <label class="field">
-      <span>Address</span>
-      <input bind:value={settings.openaiBaseUrl} placeholder="http://localhost:11434/v1" />
-    </label>
-    <label class="field">
-      <span>API key</span>
-      <input type="password" autocomplete="off" bind:value={settings.openaiKey} placeholder={preset && !preset.needsKey ? 'Not needed' : ''} />
-    </label>
-    <label class="field">
-      <span>Model</span>
-      <input list="openai-models" bind:value={settings.openaiModel} />
-      <datalist id="openai-models">
-        {#each models as m}<option value={m}></option>{/each}
-      </datalist>
+      <input list="ai-models" bind:value={settings.anthropicModel} oninput={() => (testNote = null)} />
       <button type="button" class="small" onclick={findModels}>Find models</button>
     </label>
-    {#if modelsNote}<p class="muted">{modelsNote}</p>{/if}
-    <p class="muted">
-      Works with any service that speaks the OpenAI chat format. Small models may draw rough sprites or miss parts of your idea.
-    </p>
+  {:else}
+    <label class="field">
+      <span>API key</span>
+      <input type="password" autocomplete="off" bind:value={settings.openaiKey} oninput={() => (testNote = null)} placeholder={preset && !preset.needsKey ? 'Not needed' : ''} />
+    </label>
+    <label class="field">
+      <span>Model</span>
+      <input list="ai-models" bind:value={settings.openaiModel} oninput={() => (testNote = null)} />
+      <button type="button" class="small" onclick={findModels}>Find models</button>
+    </label>
   {/if}
+  <datalist id="ai-models">
+    {#each models.length ? models : suggested as m}<option value={m}></option>{/each}
+  </datalist>
+  {#if modelsNote}<p class="muted note">{modelsNote}</p>{/if}
+
+  <div class="row">
+    <button type="button" class="small" onclick={test} disabled={testing || !ready}>{testing ? 'Testing…' : 'Test the connection'}</button>
+    {#if testNote}<span class:good={testNote.good} class:bad={!testNote.good} role="status">{testNote.text}</span>{/if}
+  </div>
+
+  <details class="tips">
+    <summary>Using another service</summary>
+    <p class="muted">
+      Cartwright speaks two formats, which nearly every AI service offers one or both of. Look in the service's
+      API documentation for a page about using it with Claude Code or the Anthropic SDK (that address goes with
+      Anthropic-compatible), or about the OpenAI SDK or "OpenAI-compatible" (that address goes with
+      OpenAI-compatible). The address usually ends in <code>/anthropic</code> or <code>/v1</code>, and never
+      includes <code>/chat/completions</code> or <code>/messages</code>: Cartwright adds those.
+    </p>
+    <p class="muted">If the test fails:</p>
+    <ul class="muted">
+      <li>"Did not accept the API key": some services give separate keys for a subscription plan and for pay-as-you-go, each with its own address.</li>
+      <li>"No model called…": press Find models, or copy the exact model name from the service's documentation.</li>
+      <li>"Could not reach": check the address. Some services refuse requests from a web page. The desktop app is not affected.</li>
+      <li>Subscription plans meant for coding tools may not allow other uses. Check the plan's terms.</li>
+    </ul>
+  </details>
 
   <div class="keys">
     {#if place === 'keychain'}
@@ -428,7 +480,7 @@
     margin-top: 10px;
   }
   .field > span {
-    width: 64px;
+    width: 84px;
   }
   .field input,
   .field select {
@@ -474,6 +526,29 @@
     height: 1px;
     overflow: hidden;
     clip: rect(0 0 0 0);
+  }
+  .note {
+    margin: 4px 0 0 92px;
+  }
+  .good {
+    color: var(--success, #6c6);
+    font-size: 13px;
+  }
+  .bad {
+    color: var(--danger);
+    font-size: 13px;
+  }
+  .tips {
+    margin-top: 12px;
+  }
+  .tips summary {
+    cursor: pointer;
+    font-size: 13px;
+  }
+  .tips ul {
+    margin: 4px 0;
+    padding-left: 20px;
+    font-size: 13px;
   }
   .keys {
     margin-top: 10px;
