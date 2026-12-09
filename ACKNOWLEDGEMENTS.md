@@ -5,6 +5,24 @@ says whose. It is not complete and cannot be: the Atari 2600 scene is almost
 fifty years deep. If you or your project belong here, or something is wrong,
 please open an issue.
 
+## Who made this, and how
+
+I have followed the Atari 2600 scene for years, mostly from the edges:
+reading AtariAge, playing homebrews, and trying batari Basic and a few simple
+screens in assembly. I never felt I had much to contribute, and I am not an
+expert on this machine. The people on the rest of this page are.
+
+What changed was working with generative AI models. They let me make things I could not
+have made on my own: Cartwright, the cartridges at
+[2600.retroverse.studio](https://2600.retroverse.studio/), and the worlds at
+[worlds.retroverse.studio](https://worlds.retroverse.studio/). I wrote about
+working this way in
+[*Design the Game, Direct the AI*](https://michael-borck.github.io/design-the-game-direct-ai/).
+Much of Cartwright's code was written by generative AI models under my
+direction. I reviewed, edited and approved the work, and its tests check it by
+building and playing the games it makes. If you find something wrong about
+the 2600 here, please open an issue.
+
 ## What Cartwright is built on
 
 These run inside Cartwright every time you press Play.
