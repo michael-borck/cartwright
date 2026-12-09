@@ -493,6 +493,15 @@
       Its facts come from Cartwright's own notes on each word in your program, the same ones you see when you
       rest the pointer on a word.
     </p>
+
+    <h3>How Cartwright itself was made</h3>
+    <p>
+      Most of Cartwright's code was written by generative AI models under the direction of its author, who
+      reviewed, edited and approved the work. No AI runs when you press Play: your design becomes a program
+      by fixed rules, the same way every time. With the AI helper off, a game you make here has no
+      AI-written part.
+      <a href="https://github.com/retroverse-studios/cartwright/blob/main/AI-USE.md" target="_blank" rel="noreferrer">How AI was used</a> gives the details.
+    </p>
   {:else if current === 'machine'}
     <p>
       Most of what feels odd in Cartwright comes straight from the console. Atari designed it in the

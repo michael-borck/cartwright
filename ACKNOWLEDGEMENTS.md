@@ -20,7 +20,8 @@ working this way in
 [*Design the Game, Direct the AI*](https://michael-borck.github.io/design-the-game-direct-ai/).
 Much of Cartwright's code was written by generative AI models under my
 direction. I reviewed, edited and approved the work, and its tests check it by
-building and playing the games it makes. If you find something wrong about
+building and playing the games it makes. [AI-USE.md](AI-USE.md) gives the
+details. If you find something wrong about
 the 2600 here, please open an issue.
 
 ## What Cartwright is built on

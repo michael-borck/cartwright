@@ -4,6 +4,11 @@ A workshop for making Atari 2600 games, in your browser or as a desktop app.
 Draw and set rules without writing any code, write the code yourself, or mix
 the two. AI help is there if you want it and out of the way if you do not.
 
+Cartwright itself was made with generative AI models, which wrote most of its
+code under the author's direction. The author reviewed, edited and approved the work.
+[AI-USE.md](AI-USE.md) says what the models did, what they did not, and how
+the work is checked.
+
 **[Try it in your browser](https://cartwright.retroverse.studio/app/)**, or see the
 [project page](https://cartwright.retroverse.studio/).
 
@@ -301,7 +306,8 @@ It runs on batari Basic (Fred Quimby and contributors), the DASM assembler, bata
 program this machine and wrote it down. The full list, with licences and a
 short history of the 2600 homebrew scene, is in
 [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md), along with who made Cartwright and
-how: with generative AI models, reviewed, edited and approved by the author.
+how: with generative AI models, reviewed, edited and approved by the author
+(details in [AI-USE.md](AI-USE.md)).
 The book [*Design the Game, Direct the AI*](https://michael-borck.github.io/design-the-game-direct-ai/)
 has a chapter on Cartwright.
 
