@@ -143,6 +143,11 @@
         outline: 3px solid var(--accent);
         outline-offset: 3px;
       }
+      .book {
+        color: var(--muted);
+        max-width: 56ch;
+        margin: 14px auto 0;
+      }
       .fine {
         margin-top: 14px;
         font-size: 14px;
@@ -314,7 +319,8 @@
         margin: 8px 0 0;
       }
       @media (max-width: 560px) {
-        nav a.optional {
+        nav a.optional,
+        nav span.optional {
           display: none;
         }
       }
@@ -328,8 +334,9 @@
         <nav>
           <a href="#get">Download</a>
           <a class="optional" href="#how">How it works</a>
-          <a class="optional" href="#credits">Credits</a>
-          <a href="https://github.com/retroverse-studios/cartwright">GitHub</a>
+          <a class="optional" href="https://michael-borck.github.io/design-the-game-direct-ai/">The book</a>
+          <a class="optional" href="https://github.com/retroverse-studios/cartwright">GitHub</a>
+          <a href="https://retroverse.studio/">RetroVerse<span class="optional"> Studios</span></a>
         </nav>
       </header>
 
@@ -347,6 +354,10 @@
             <a class="button" id="hero-all" href="#get">Get the desktop app</a>
           </div>
           <p class="fine">Free and open source. No account. The browser version needs nothing installed. Best on a computer with a keyboard.</p>
+          <p class="book">
+            The free book <a href="https://michael-borck.github.io/design-the-game-direct-ai/"><em>Design the Game, Direct the AI</em></a>
+            covers designing 2600 games and directing AI models to build them, with a chapter on Cartwright.
+          </p>
           <div class="shot">
             <img src="./img/app.png" width="2560" height="1600" alt="Cartwright in a browser: a sprite editor on the left, and on the right a running Atari 2600 game with a yellow figure, a red ghost, blue walls, three lives and a score." />
           </div>
@@ -480,12 +491,15 @@
       </main>
 
       <footer>
+        <a href="https://retroverse.studio/">RetroVerse Studios</a>
+        <a href="https://michael-borck.github.io/design-the-game-direct-ai/">The book</a>
         <a href="https://github.com/retroverse-studios/cartwright">Source code</a>
         <a href="https://github.com/retroverse-studios/cartwright/blob/main/ACKNOWLEDGEMENTS.md">Credits and history</a>
         <a href="./app/third-party-licenses.txt">Licences of the software inside</a>
         <a href="https://github.com/retroverse-studios/cartwright/issues">Report a problem</a>
         <p>Cartwright is free software under the GNU General Public License, version 3, because it carries batari Basic's browser build, which is under that licence. The GPL covers Cartwright, not the games you make with it: batari Basic's own terms let you license a game however you like, and the Share tab helps you choose.</p>
         <p>Atari and Atari 2600 are trademarks of Atari Interactive, Inc. Cartwright is not affiliated with or endorsed by Atari.</p>
+        <p>Cartwright is made by <a href="https://retroverse.studio/">RetroVerse Studios</a>.</p>
       </footer>
     </div>
 
