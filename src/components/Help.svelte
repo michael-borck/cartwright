@@ -788,6 +788,8 @@
       <dd>
         Open "AI model settings" on that tab. A hosted service needs your own key. A model on your own
         computer needs its program running, and may need to be told to accept requests from this site.
+        Press "Test the connection" to check the address, key and model together, and open "Using another
+        service" there for help finding the right address.
       </dd>
 
       <dt>My game looks different in Stella</dt>

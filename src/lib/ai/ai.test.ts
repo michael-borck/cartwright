@@ -68,7 +68,7 @@ const anthropicMessage = (text: string, stop = 'end_turn') => ({
 const chatCompletion = (content: string) => ({ choices: [{ message: { role: 'assistant', content }, finish_reason: 'stop' }] });
 
 const anthropic = (): AiSettings => ({ ...defaultSettings(), provider: 'anthropic', anthropicKey: 'sk-ant-test' });
-const local = (): AiSettings => ({ ...defaultSettings(), provider: 'openai', openaiModel: 'some-model' });
+const local = (): AiSettings => ({ ...defaultSettings(), provider: 'openai', openaiBaseUrl: 'http://localhost:11434/v1', openaiModel: 'some-model' });
 
 describe('game designs', () => {
   it('a project survives the trip to a design and back unchanged', () => {
@@ -366,5 +366,57 @@ describe('AI levels', () => {
     const { askTutor } = await import('./tutor');
     const { defaultProject } = await import('../project');
     await expect(askTutor({ ...local(), level: 'off' }, defaultProject(), 'hi')).rejects.toThrow(/turned off/);
+  });
+});
+
+describe('another service in the Anthropic format', () => {
+  const zai = (): AiSettings => ({ ...anthropic(), anthropicBaseUrl: 'https://api.z.ai/api/anthropic/', anthropicModel: 'glm-5' });
+
+  it('goes to its address, sends the key both ways, and leaves out the Anthropic-only extras', async () => {
+    const server = fakeServer([{ json: anthropicMessage('Here it is: ' + JSON.stringify(coinGame())) }]);
+    const result = await designGame(zai(), { idea: 'collect coins' }, { fetch: server.fetch });
+    expect(result.project.name).toBe('Coin Dash');
+    const call = server.calls[0];
+    expect(call.url).toBe('https://api.z.ai/api/anthropic/v1/messages');
+    expect(call.headers['x-api-key']).toBe('sk-ant-test');
+    expect(call.headers.authorization).toBe('Bearer sk-ant-test');
+    expect(call.body.output_config).toBeUndefined();
+    expect(call.body.fallbacks).toBeUndefined();
+    expect(call.body.model).toBe('glm-5');
+  });
+
+  it('needs a model name, since there is no default for other services', async () => {
+    const { isReady } = await import('./index');
+    expect(isReady({ ...zai(), anthropicModel: '' })).toBe(false);
+    expect(isReady({ ...anthropic(), anthropicModel: '' })).toBe(true);
+  });
+});
+
+describe('testing the connection and finding models', () => {
+  it('sends a tiny request and reports the reply', async () => {
+    const { testConnection } = await import('./index');
+    const server = fakeServer([{ json: anthropicMessage('ready') }]);
+    const result = await testConnection(anthropic(), { fetch: server.fetch });
+    expect(result.reply).toBe('ready');
+    expect(server.calls[0].body.max_tokens).toBe(20);
+  });
+
+  it('reports a bad key from a test in plain words', async () => {
+    const { testConnection } = await import('./index');
+    const server = fakeServer([{ status: 401, json: { error: { message: 'bad key' } } }]);
+    await expect(testConnection(local(), { fetch: server.fetch })).rejects.toThrow(/did not accept the API key/);
+  });
+
+  it('lists models in the Anthropic format', async () => {
+    const { findModels } = await import('./index');
+    const server = fakeServer([{ json: { data: [{ id: 'claude-opus-5-5', type: 'model' }, { id: 'claude-haiku-5-5', type: 'model' }], has_more: false, first_id: 'a', last_id: 'b' } }]);
+    expect(await findModels(anthropic(), { fetch: server.fetch })).toEqual(['claude-opus-5-5', 'claude-haiku-5-5']);
+    expect(server.calls[0].url).toContain('https://api.anthropic.com/v1/models');
+  });
+
+  it('says so when a service does not list its models', async () => {
+    const { findModels } = await import('./index');
+    const server = fakeServer([{ status: 404, json: { error: { message: 'not found' } } }]);
+    await expect(findModels({ ...anthropic(), anthropicBaseUrl: 'https://example.com/anthropic' }, { fetch: server.fetch })).rejects.toThrow(/does not list its models/);
   });
 });

@@ -4,13 +4,17 @@
 import { DESIGN_SCHEMA } from '../design';
 import { AiError, type AskOptions } from './types';
 import { systemPrompt, userMessage, type DesignRequest } from './prompt';
+import type { ServicePreset } from './models';
 
-export const OPENAI_PRESETS = [
-  { label: 'Ollama (on this computer)', baseUrl: 'http://localhost:11434/v1', needsKey: false },
-  { label: 'LM Studio (on this computer)', baseUrl: 'http://localhost:1234/v1', needsKey: false },
+/** Well-known addresses for the OpenAI chat format. Checked in December 2026; they do change. */
+export const OPENAI_PRESETS: ServicePreset[] = [
   { label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', needsKey: true },
-  { label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', needsKey: true },
-] as const;
+  { label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', needsKey: true, note: 'One key for models from many companies.' },
+  { label: 'Ollama (on this computer)', baseUrl: 'http://localhost:11434/v1', needsKey: false, note: 'Free and private, but small models make rough games. From the website, Ollama must be started with OLLAMA_ORIGINS set to allow it.' },
+  { label: 'LM Studio (on this computer)', baseUrl: 'http://localhost:1234/v1', needsKey: false, note: 'Start the server in LM Studio first.' },
+  { label: 'Z.ai GLM Coding Plan', baseUrl: 'https://api.z.ai/api/coding/paas/v4', needsKey: true, note: 'For a Coding Plan key. A pay-as-you-go key uses https://api.z.ai/api/paas/v4 instead.' },
+  { label: 'Moonshot (Kimi)', baseUrl: 'https://api.moonshot.ai/v1', needsKey: true },
+];
 
 const trimUrl = (baseUrl: string) => baseUrl.trim().replace(/\/+$/, '');
 const isLocal = (baseUrl: string) => /\/\/(localhost|127\.0\.0\.1|\[::1\])[:/]/.test(baseUrl);
