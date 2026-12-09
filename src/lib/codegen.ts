@@ -177,6 +177,10 @@ export function generate(project: Project): GeneratedCode {
   };
 
   const hasEnemy = enemy.enabled;
+  /** Gaps between background rows free missile 0, so the second sprite can shoot too. */
+  const gaps = project.rowGaps === true;
+  /** The player's shot: missile 1 while the rows are joined, missile 0 (the player's own colour) with gaps. */
+  const pm = gaps ? 'missile0' : 'missile1';
   const enemyRows = trimmedSpriteRows(enemy.sprite.rows);
   const enemyHeight = enemyRows.length;
   const enemyStart = {
@@ -206,6 +210,19 @@ export function generate(project: Project): GeneratedCode {
       warnings.push('A rule waits for a shot to hit, but no rule fires a shot. Add "fire a shot" to a fire-button rule.');
       continue;
     }
+    if (rule.when.type === 'hit') {
+      const why = !hasEnemy
+        ? 'the second sprite is switched off'
+        : !gaps
+          ? 'the background rows are joined, which uses up the second shot. Tick "Gaps between rows" on the Screen tab'
+          : !project.rules.some((r) => r.then.some((a) => a.type === 'enemy-shoot'))
+            ? `no rule makes ${enemyName} fire a shot`
+            : '';
+      if (why) {
+        warnings.push(`A rule waits for a shot to hit the player, but ${why}.`);
+        continue;
+      }
+    }
     if (rule.when.type === 'no-lives' && startLives === 0) {
       warnings.push('A rule waits for the lives to run out, but lives are set to 0.');
       continue;
@@ -227,6 +244,14 @@ export function generate(project: Project): GeneratedCode {
       }
       if ((action.type === 'enemy-faster' || action.type === 'enemy-slower') && !enemyMoves) {
         warnings.push(`"Make ${enemyName} faster or slower" was skipped because ${enemyName} does not move by itself.`);
+        return false;
+      }
+      if (action.type === 'enemy-shoot' && (!hasEnemy || !gaps)) {
+        warnings.push(
+          hasEnemy
+            ? `"${enemyName} fires a shot" was skipped: the background rows are joined, which uses up the second shot. Tick "Gaps between rows" on the Screen tab.`
+            : '"The second sprite fires a shot" was skipped because the second sprite is switched off.',
+        );
         return false;
       }
       if (action.type === 'gain-life' && startLives === 0) {
@@ -268,6 +293,8 @@ export function generate(project: Project): GeneratedCode {
   const screens = uses('next-screen') ? allScreens(project) : [project.playfield];
   const manyScreens = screens.length > 1;
   const shotRules = rules.filter((r) => r.when.type === 'shot');
+  const enemyShoots = uses('enemy-shoot');
+  const hitRules = rules.filter((r) => r.when.type === 'hit');
   // The ball draws one pixel left of a sprite at the same x, and its rows sit
   // a little lower (measured in the emulator), so the goal is moved to match.
   const ballAt = (at: { x: number; y: number }) => ({ x: at.x + 1, y: Math.max(GOAL_HEIGHT, at.y - 3) });
@@ -328,6 +355,7 @@ export function generate(project: Project): GeneratedCode {
     variable('facing', 'The way the player last moved: 1 up, 2 down, 3 left, 4 right.');
     variable('shotdir', 'The way the shot is flying, as facing, or 0 when there is no shot.');
   }
+  if (enemyShoots) variable('eshotdir', `The way ${enemyName}'s shot is flying, as facing, or 0 when there is none.`);
   if (changesPace) variable('pacenow', `${enemyName}'s pace: 0 crawl, 1 slow, 2 medium, 3 fast, 4 dash.`);
   if (showLives) variable('livesleft', 'Lives remaining.');
   if (usesSound) variable('soundleft', 'Frames of sound still to play.');
@@ -426,7 +454,28 @@ export function generate(project: Project): GeneratedCode {
         // From the middle of the player; one shot at a time.
         const skip = label('shootdone');
         say(` if shotdir > 0 then goto ${skip}`);
-        say(` shotdir = facing : missile1x = player0x + 3 : missile1y = player0y - ${Math.floor(playerHeight / 2)}`);
+        say(` shotdir = facing : ${pm}x = player0x + 3 : ${pm}y = player0y - ${Math.floor(playerHeight / 2)}`);
+        say(skip);
+        break;
+      }
+      case 'enemy-shoot': {
+        // Aimed at the player along whichever way is further: across, or up and down.
+        const skip = label('eshootdone');
+        const across = label('eshootacross');
+        say(` if eshotdir > 0 then goto ${skip}`);
+        say(' temp1 = player0x - player1x');
+        say(' if player0x < player1x then temp1 = player1x - player0x');
+        say(' temp2 = player0y - player1y');
+        say(' if player0y < player1y then temp2 = player1y - player0y');
+        say(` if temp1 > temp2 then goto ${across}`);
+        say(' eshotdir = 2');
+        say(' if player0y < player1y then eshotdir = 1');
+        say(` goto ${skip}x`);
+        say(across);
+        say(' eshotdir = 4');
+        say(' if player0x < player1x then eshotdir = 3');
+        say(`${skip}x`);
+        say(` missile1x = player1x + 3 : missile1y = player1y - ${Math.floor(enemyHeight / 2)}`);
         say(skip);
         break;
       }
@@ -445,6 +494,25 @@ export function generate(project: Project): GeneratedCode {
   const emitRuleBody = (rule: Rule) => {
     say(` rem ---- When ${describeTrigger(rule.when, enemyName)} ----`);
     for (const action of rule.then) emitAction(action);
+  };
+
+  /** A shot moving one frame's worth, and removed at the edges or a solid wall. */
+  const emitShotFlight = (stem: string, dir: string, m: string) => {
+    say(` if ${dir} = 0 then goto ${stem}done`);
+    say(` if ${dir} = 1 then ${m}y = ${m}y - 2`);
+    say(` if ${dir} = 2 then ${m}y = ${m}y + 2`);
+    say(` if ${dir} = 3 then ${m}x = ${m}x - 3`);
+    say(` if ${dir} = 4 then ${m}x = ${m}x + 3`);
+    say(` if ${m}x < 4 then goto ${stem}gone`);
+    say(` if ${m}x > 156 then goto ${stem}gone`);
+    say(` if ${m}y < 4 then goto ${stem}gone`);
+    say(` if ${m}y > ${yMax} then goto ${stem}gone`);
+    if (walls) say(` if collision(${m},playfield) then goto ${stem}gone`);
+    say(` goto ${stem}done`);
+    say(`${stem}gone`);
+    say(` ${dir} = 0 : ${m}y = 200`);
+    say(`${stem}done`);
+    say();
   };
 
   // ---- Moving a sprite one step ----
@@ -732,8 +800,12 @@ export function generate(project: Project): GeneratedCode {
     say(' set romsize 8kSC');
     say(` const pfres = ${grid.pfres}`);
   }
-  say(' rem Draw the background without a gap between rows (uses up missile 0).');
-  say(' set kernel_options no_blank_lines');
+  if (!gaps) {
+    say(' rem Draw the background without a gap between rows (uses up missile 0).');
+    say(' set kernel_options no_blank_lines');
+  } else {
+    say(' rem The background keeps a thin gap between rows, so missile 0 is free for a second shot.');
+  }
   if (showLives) {
     say(' rem Show bars beside the score; Cartwright uses them for lives.');
     say(' const pfscore = 1');
@@ -793,7 +865,8 @@ export function generate(project: Project): GeneratedCode {
     const b = ballAt(project.goal);
     say(` ballx = ${b.x} : bally = ${b.y}`);
   }
-  if (shoots) say(' facing = 4 : missile1y = 200');
+  if (shoots) say(` facing = 4 : ${pm}y = 200`);
+  if (enemyShoots) say(' eshotdir = 0 : missile1y = 200');
   if (manyScreens) {
     say(' rem Every game starts on the first screen.');
     say(' screennow = 0 : gosub screen0');
@@ -815,10 +888,17 @@ export function generate(project: Project): GeneratedCode {
   say('main');
   say(` COLUBK = ${basicHex(project.backgroundColor)}`);
   if (usesFlash) say(' if flashleft > 0 then flashleft = flashleft - 1 : COLUBK = $0E');
-  if (shoots) {
+  if (shoots && gaps) {
+    say(' rem The player\'s shot is missile 0, drawn in the player\'s colour, 2 pixels wide.');
+    say(' NUSIZ0 = $10 : missile0height = 2');
+  } else if (shoots) {
     say(' rem The shot is missile 1, drawn in the second sprite\'s colour, 2 pixels wide.');
     say(' NUSIZ1 = $10 : missile1height = 2');
     if (!hasEnemy) say(` COLUP1 = ${basicHex(player.sprite.color)}`);
+  }
+  if (enemyShoots) {
+    say(` rem ${enemyName}'s shot is missile 1, in its colour, 2 pixels wide.`);
+    say(' NUSIZ1 = $10 : missile1height = 2');
   }
   if (goalOn) {
     say(' rem The goal is the ball: 4 pixels wide, in the walls\' colour.');
@@ -913,31 +993,30 @@ export function generate(project: Project): GeneratedCode {
 
   if (shoots) {
     say(' rem ---- The shot flies, and is gone at an edge or a solid wall ----');
-    say(' if shotdir = 0 then goto shotdone');
-    say(' if shotdir = 1 then missile1y = missile1y - 2');
-    say(' if shotdir = 2 then missile1y = missile1y + 2');
-    say(' if shotdir = 3 then missile1x = missile1x - 3');
-    say(' if shotdir = 4 then missile1x = missile1x + 3');
-    say(' if missile1x < 4 then goto shotgone');
-    say(' if missile1x > 156 then goto shotgone');
-    say(' if missile1y < 4 then goto shotgone');
-    say(` if missile1y > ${yMax} then goto shotgone`);
-    if (walls) say(' if collision(missile1,playfield) then goto shotgone');
-    say(' goto shotdone');
-    say('shotgone');
-    say(' shotdir = 0 : missile1y = 200');
-    say('shotdone');
-    say();
+    emitShotFlight('shot', 'shotdir', pm);
+  }
+  if (enemyShoots) {
+    say(` rem ---- ${enemyName}'s shot flies, and is gone at an edge or a solid wall ----`);
+    emitShotFlight('eshot', 'eshotdir', 'missile1');
   }
 
   // ---- Rules ----
   if (shotRules.length) {
     say(' rem A shot that hits is used up.');
     say(' if shotdir = 0 then goto shothitdone');
-    say(' if !collision(missile1,player1) then goto shothitdone');
-    say(' shotdir = 0 : missile1y = 200');
+    say(` if !collision(${pm},player1) then goto shothitdone`);
+    say(` shotdir = 0 : ${pm}y = 200`);
     for (const rule of shotRules) emitRuleBody(rule);
     say('shothitdone');
+    say();
+  }
+  if (hitRules.length) {
+    say(` rem A shot from ${enemyName} that hits the player is used up.`);
+    say(' if eshotdir = 0 then goto eshothitdone');
+    say(' if !collision(missile1,player0) then goto eshothitdone');
+    say(' eshotdir = 0 : missile1y = 200');
+    for (const rule of hitRules) emitRuleBody(rule);
+    say('eshothitdone');
     say();
   }
   if (touchRules.length) {

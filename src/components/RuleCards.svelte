@@ -25,8 +25,10 @@
     enemyMoves: boolean;
     /** How many screens the game has. */
     screens: number;
+    /** Gaps between background rows, which the second sprite's shot needs. */
+    rowGaps: boolean;
   }
-  let { rules = $bindable(), enemyName, lives, enemyOn, solidWalls, enemyMoves, screens }: Props = $props();
+  let { rules = $bindable(), enemyName, lives, enemyOn, solidWalls, enemyMoves, screens, rowGaps }: Props = $props();
 
   const name = $derived(enemyName.trim() || 'the second sprite');
 
@@ -34,6 +36,7 @@
     ({
       touch: `the player touches ${name}`,
       shot: `a shot hits ${name}`,
+      hit: `a shot from ${name} hits the player`,
       fire: 'the fire button is pressed',
       timer: 'time passes',
       'no-lives': 'there are no lives left',
@@ -58,11 +61,15 @@
       'enemy-faster': `make ${name} faster`,
       'enemy-slower': `make ${name} slower`,
       shoot: 'fire a shot',
+      'enemy-shoot': `${name} fires a shot at the player`,
       'next-screen': 'go to the next screen',
     })[type];
 
   const scores = $derived(rules.some((r) => r.then.some((a) => a.type === 'score')));
   const shoots = $derived(rules.some((r) => r.then.some((a) => a.type === 'shoot')));
+  const enemyShoots = $derived(rules.some((r) => r.then.some((a) => a.type === 'enemy-shoot')));
+  /** Offered even when it cannot run yet, so people find it: the card then says what to change. */
+  const NEEDS_GAPS = 'the background rows are joined, which uses up the second shot (tick "Gaps between rows" on the Screen tab)';
 
   /** Why a "When" cannot work in this design yet, or null if it can. */
   const triggerProblem = (type: TriggerType): string | null => {
@@ -72,20 +79,25 @@
     if (type === 'score' && !scores) return 'no rule adds to the score yet';
     if (type === 'shot' && !enemyOn) return `${name} is switched off on the Sprites tab`;
     if (type === 'shot' && !shoots) return 'no rule fires a shot yet (add "fire a shot" to a fire-button rule)';
+    if (type === 'hit' && !enemyOn) return `${name} is switched off on the Sprites tab`;
+    if (type === 'hit' && !enemyShoots) return `no rule makes ${name} fire a shot yet (add it to a timer rule)`;
+    if (type === 'hit' && !rowGaps) return NEEDS_GAPS;
     return null;
   };
   /** Why a step cannot work in this rule, or null if it can. */
   const actionProblem = (rule: Rule, type: ActionType): string | null => {
     if ((type === 'lose-life' || type === 'gain-life') && lives === 0) return 'the game has no lives';
     if (rule.when.type === 'no-lives' && type === 'lose-life') return 'there are none left to lose';
-    if ((type === 'enemy-home' || type === 'enemy-random') && !enemyOn) return `${name} is switched off`;
+    if ((type === 'enemy-home' || type === 'enemy-random' || type === 'enemy-shoot') && !enemyOn) return `${name} is switched off`;
+    if (type === 'enemy-shoot' && !rowGaps) return NEEDS_GAPS;
     if (type === 'next-screen' && screens < 2) return 'there is only one screen (add one on the Screen tab)';
     if ((type === 'enemy-faster' || type === 'enemy-slower') && !enemyMoves) return `${name} does not move (choose how it moves on the Sprites tab)`;
     return null;
   };
   // Each list offers what works here, plus whatever the rule already has, so nothing disappears from under it.
-  const triggersFor = (rule: Rule) => TRIGGER_TYPES.filter((t) => t === rule.when.type || !triggerProblem(t));
-  const actionsFor = (rule: Rule, current: ActionType) => ACTION_TYPES.filter((t) => t === current || !actionProblem(rule, t));
+  const offered = (problem: string | null) => !problem || problem === NEEDS_GAPS;
+  const triggersFor = (rule: Rule) => TRIGGER_TYPES.filter((t) => t === rule.when.type || offered(triggerProblem(t)));
+  const actionsFor = (rule: Rule, current: ActionType) => ACTION_TYPES.filter((t) => t === current || offered(actionProblem(rule, t)));
   const problemsIn = (rule: Rule): string[] => {
     const found = [triggerProblem(rule.when.type), ...rule.then.map((a) => actionProblem(rule, a.type))].filter((p): p is string => !!p);
     return [...new Set(found)];

@@ -397,6 +397,8 @@ export function designToProject(raw: unknown): DesignResult {
     playfieldColor: visible(fromColor(d.wallColor, base.playfieldColor), 'walls'),
     playfield,
     solidWalls,
+    // The second sprite's shot needs the console's other missile, which joined-up rows use.
+    rowGaps: rules.some((r) => r.then.some((a) => a.type === 'enemy-shoot')),
     player: {
       sprite: { rows: p.rows, color: p.color },
       startX: playerAt.x,

@@ -517,6 +517,10 @@
             <input type="checkbox" bind:checked={project.solidWalls} />
             Walls are solid
           </label>
+          <label class="check" title="The console has two shots. Joined-up rows use one of them; with thin gaps between rows, the second sprite can shoot too.">
+            <input type="checkbox" bind:checked={project.rowGaps} />
+            Gaps between rows (lets {project.enemy.name.trim() || 'the second sprite'} shoot)
+          </label>
         </div>
         <fieldset class="detail">
           <legend>Background detail</legend>
@@ -594,7 +598,7 @@
             Play the tune from the Music tab
           </label>
         </div>
-        <RuleCards bind:rules={project.rules} enemyName={project.enemy.name} lives={project.lives} enemyOn={project.enemy.enabled} solidWalls={project.solidWalls} enemyMoves={project.enemy.enabled && project.enemy.behavior !== 'still'} screens={1 + project.moreScreens.length} />
+        <RuleCards bind:rules={project.rules} enemyName={project.enemy.name} lives={project.lives} enemyOn={project.enemy.enabled} solidWalls={project.solidWalls} enemyMoves={project.enemy.enabled && project.enemy.behavior !== 'still'} screens={1 + project.moreScreens.length} rowGaps={project.rowGaps} />
       </div>
     {/if}
   </section>
