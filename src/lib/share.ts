@@ -115,6 +115,7 @@ function ruleSentence(rule: Rule, other: string): string {
       'enemy-faster': `${other} speeds up`,
       'enemy-slower': `${other} slows down`,
       shoot: 'you fire a shot',
+      'next-screen': 'you go on to the next screen',
       flash: '',
     })[a.type];
   // Sounds are part of the fun, not the rules, so they are left out.

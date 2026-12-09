@@ -275,6 +275,11 @@ export const ACTION_HELP: Record<ActionType, { name: string; detail: string }> =
     name: 'Make the second sprite slower',
     detail: 'One step down the same five paces, never slower than a crawl.',
   },
+  'next-screen': {
+    name: 'Go to the next screen',
+    detail:
+      'Puts up the walls of the next screen drawn on the Screen tab, and after the last one goes back to the first. On a "reaches an edge" rule the player also comes in from the opposite side, like walking through a door. Everything else stays where it is, so leave a gap in the walls where the player arrives.',
+  },
   shoot: {
     name: 'Fire a shot',
     detail:

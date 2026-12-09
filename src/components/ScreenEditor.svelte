@@ -9,8 +9,10 @@
 
   interface Props {
     project: Project;
+    /** Which screen to paint: 0 is the first, where the sprites and goal start. */
+    screen?: number;
   }
-  let { project = $bindable() }: Props = $props();
+  let { project = $bindable(), screen = 0 }: Props = $props();
 
   type Tool = 'paint' | 'player' | 'enemy' | 'goal';
   let tool = $state<Tool>('paint');
@@ -56,7 +58,7 @@
     };
   }
 
-  const markers = $derived([
+  const markers = $derived(screen > 0 ? [] : [
     { key: 'player', ...marker(project.player) },
     ...(project.enemy.enabled ? [{ key: 'enemy', ...marker(project.enemy) }] : []),
     ...(goalOn
@@ -65,10 +67,11 @@
   ]);
   // A rule that stops using the goal takes its tool away.
   $effect(() => {
-    if (tool === 'goal' && !goalOn) tool = 'paint';
+    if ((tool === 'goal' && !goalOn) || screen > 0) tool = 'paint';
   });
 </script>
 
+{#if screen === 0}
 <div class="tools" role="radiogroup" aria-label="Screen tool">
   <button type="button" role="radio" aria-checked={tool === 'paint'} class="small" class:on={tool === 'paint'} onclick={() => (tool = 'paint')}>
     Paint walls
@@ -87,9 +90,24 @@
     </button>
   {/if}
 </div>
+{:else}
+<p class="muted screen-note">Sprites and the goal start on screen 1. Leave a gap where the player comes in.</p>
+{/if}
 
 <div class="scroll-x">
   <div class="stage">
+    {#if screen > 0 && project.moreScreens[screen - 1]}
+      {#key screen}
+        <PixelGrid
+          bind:rows={project.moreScreens[screen - 1]}
+          onColor={cssColor(project.playfieldColor)}
+          offColor={cssColor(project.backgroundColor)}
+          cellWidth={CELL_W}
+          cellHeight={CELL_H}
+          label="Screen {screen + 1} playfield"
+        />
+      {/key}
+    {:else}
     <PixelGrid
       bind:rows={project.playfield}
       onColor={cssColor(project.playfieldColor)}
@@ -99,6 +117,7 @@
       label="Screen playfield"
       onpick={tool === 'paint' ? undefined : place}
     />
+    {/if}
     {#each markers as m (m.key)}
       <div
         class="marker"
@@ -126,6 +145,10 @@
     gap: 6px;
     flex-wrap: wrap;
     margin-bottom: 10px;
+  }
+  .screen-note {
+    margin: 0 0 10px;
+    font-size: 13px;
   }
   .tools .on {
     background: var(--accent);

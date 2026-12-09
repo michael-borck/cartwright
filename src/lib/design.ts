@@ -414,6 +414,7 @@ export function designToProject(raw: unknown): DesignResult {
     },
     lives,
     goal: goalAt,
+    moreScreens: [],
     scoreColor: visible(fromColor(d.scoreColor, base.scoreColor), 'score'),
     rules,
     // A model designs the game, not the music. The caller keeps the person's tune.

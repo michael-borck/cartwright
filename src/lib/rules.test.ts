@@ -9,6 +9,7 @@ import { designToProject, projectToDesign } from './design';
 import { pixelValue } from './palette';
 import { normalize } from './storage';
 import {
+  changeDetail,
   defaultProject,
   emptyRows,
   geometry,
@@ -303,6 +304,70 @@ describe('shooting', () => {
     const p = range();
     p.rules = [rule('shot', [act('score')])];
     expect(generate(p).warnings.join(' ')).toMatch(/no rule fires a shot/);
+  });
+});
+
+describe('the next screen', () => {
+  /** Two screens: a wall along the top of the first, along the bottom of the second. */
+  const rooms = (detail: 'standard' | 'fine' = 'standard') => {
+    const p = room();
+    p.detail = detail;
+    const rows = geometry(detail).rows;
+    p.playfield = emptyRows(PLAYFIELD_WIDTH, rows);
+    p.playfield[0] = Array(PLAYFIELD_WIDTH).fill(true);
+    const second = emptyRows(PLAYFIELD_WIDTH, rows);
+    second[rows - 1] = Array(PLAYFIELD_WIDTH).fill(true);
+    p.moreScreens = [second];
+    p.player.startX = 120;
+    p.rules = [rule('edge', [act('next-screen')], { edge: 'right' })];
+    return p;
+  };
+  /** Where the walls are on screen: the top or the bottom half. */
+  const wallAt = (game: HeadlessGame, p: Project) => {
+    const box = findColor(game.runFrames(1), pixelValue(p.playfieldColor))!;
+    return box.minY < 100 ? 'top' : 'bottom';
+  };
+
+  for (const detail of ['standard', 'fine'] as const) {
+    it(`walking off the right edge puts up the next screen, then the first again (${detail})`, async () => {
+      const p = rooms(detail);
+      const game = await play(p);
+      game.runFrames(10);
+      expect(wallAt(game, p)).toBe('top');
+      game.hold('right');
+      // 32 pixels to the edge at one a frame, then the copy takes a few frames.
+      game.runFrames(45);
+      expect(wallAt(game, p)).toBe('bottom');
+      // Comes in on the left and walks the whole way across.
+      game.runFrames(150);
+      expect(wallAt(game, p)).toBe('top');
+      keptTime(game);
+    });
+  }
+
+  it('every new game starts on the first screen', () => {
+    // The headless console has no Reset switch to press, so check the program:
+    // the first screen goes up between "restart" and the main loop.
+    const source = generate(rooms()).source;
+    const restart = source.indexOf('\nrestart');
+    expect(source.indexOf('screennow = 0 : gosub screen0', restart)).toBeGreaterThan(restart);
+    expect(source.indexOf('screennow = 0 : gosub screen0', restart)).toBeLessThan(source.indexOf('\nmain', restart));
+  });
+
+  it('is skipped, with a warning, when there is only one screen', () => {
+    const p = rooms();
+    p.moreScreens = [];
+    const out = generate(p);
+    expect(out.warnings.join(' ')).toMatch(/only one screen/);
+    expect(out.source).not.toContain('screennow');
+  });
+
+  it('keeps the screens through saving, loading and a change of detail', () => {
+    const p = rooms();
+    const loaded = normalize(JSON.parse(JSON.stringify(p)));
+    expect(loaded.moreScreens).toEqual(p.moreScreens);
+    const fine = changeDetail(loaded, 'fine');
+    expect(fine.moreScreens[0]).toHaveLength(geometry('fine').rows);
   });
 });
 

@@ -11,6 +11,7 @@ import {
   SPRITE_WIDTH,
   DETAILS,
   GOAL_HEIGHT,
+  MAX_SCREENS,
   EDGES,
   SCORE_TARGETS,
   TRIGGER_TYPES,
@@ -160,6 +161,9 @@ export function normalize(input: Partial<Project> | null | undefined): Project {
   p.enemy.sprite = { ...base.enemy.sprite, ...(p.enemy.sprite ?? {}) };
   p.detail = DETAILS.includes(p.detail) ? p.detail : 'standard';
   p.playfield = fitRows(p.playfield, PLAYFIELD_WIDTH, geometry(p.detail).rows);
+  p.moreScreens = (Array.isArray(input?.moreScreens) ? input.moreScreens : [])
+    .slice(0, MAX_SCREENS - 1)
+    .map((rows: unknown) => fitRows(rows, PLAYFIELD_WIDTH, geometry(p.detail).rows));
   p.player.sprite.rows = fitRows(p.player.sprite.rows, SPRITE_WIDTH, SPRITE_MAX_HEIGHT);
   p.enemy.sprite.rows = fitRows(p.enemy.sprite.rows, SPRITE_WIDTH, SPRITE_MAX_HEIGHT);
   p.lives = Math.min(MAX_LIVES, Math.max(0, Math.round(num(p.lives, base.lives))));

@@ -19,7 +19,7 @@
   import { compileInWorker, playInWorker } from './lib/compiler';
   import { sizeName } from './lib/cartridge';
   import { FIT_HELP, measureParts, programSpace } from './lib/fit';
-  import { blankProject, changeDetail, emptyRows, geometry, MAX_LIVES, PLAYFIELD_WIDTH, type Detail } from './lib/project';
+  import { blankProject, changeDetail, emptyRows, geometry, MAX_LIVES, MAX_SCREENS, PLAYFIELD_WIDTH, type Detail } from './lib/project';
   import { addProgram, loadShelf, saveShelf } from './lib/programs';
   import { loadProject, normalize, saveProject } from './lib/storage';
 
@@ -325,14 +325,37 @@
     }
   }
 
+  /** Which screen the Screen tab is painting: 0 is the first. */
+  let screenShown = $state(0);
+  $effect(() => {
+    if (screenShown > project.moreScreens.length) screenShown = project.moreScreens.length;
+  });
+  const shownRows = () => (screenShown === 0 ? project.playfield : project.moreScreens[screenShown - 1]);
+  function setShownRows(rows: boolean[][]) {
+    if (screenShown === 0) project.playfield = rows;
+    else project.moreScreens[screenShown - 1] = rows;
+  }
+
   function clearScreen() {
-    project.playfield = emptyRows(PLAYFIELD_WIDTH, geometry(project.detail).rows);
+    setShownRows(emptyRows(PLAYFIELD_WIDTH, geometry(project.detail).rows));
   }
 
   function addBorder() {
-    project.playfield = project.playfield.map((row, r) =>
-      row.map((on, c) => on || r === 0 || r === project.playfield.length - 1 || c === 0 || c === PLAYFIELD_WIDTH - 1),
-    );
+    const rows = shownRows();
+    setShownRows(rows.map((row, r) => row.map((on, c) => on || r === 0 || r === rows.length - 1 || c === 0 || c === PLAYFIELD_WIDTH - 1)));
+  }
+
+  function addScreen() {
+    // A new screen starts as a copy of the one shown, which is usually the easiest place to begin.
+    project.moreScreens.push(shownRows().map((row) => [...row]));
+    screenShown = project.moreScreens.length;
+  }
+
+  function deleteScreen() {
+    if (screenShown === 0) return;
+    if (!confirm(`Delete screen ${screenShown + 1}? This cannot be undone.`)) return;
+    project.moreScreens.splice(screenShown - 1, 1);
+    screenShown = Math.min(screenShown, project.moreScreens.length);
   }
 
   function setDetail(detail: Detail) {
@@ -470,7 +493,23 @@
           The sprites are shown where they start.
           <button type="button" class="more" onclick={() => showHelp('tabs')}>More about this tab</button>
         </p>
-        <ScreenEditor bind:project />
+        <div class="screens" role="tablist" aria-label="Screens">
+          {#each [project.playfield, ...project.moreScreens] as _, i}
+            <button type="button" role="tab" class="small" class:on={screenShown === i} aria-selected={screenShown === i} onclick={() => (screenShown = i)}>
+              Screen {i + 1}
+            </button>
+          {/each}
+          {#if project.moreScreens.length < MAX_SCREENS - 1}
+            <button type="button" class="quiet small" onclick={addScreen}>+ Add a screen</button>
+          {/if}
+          {#if screenShown > 0}
+            <button type="button" class="quiet small" onclick={deleteScreen}>Delete screen {screenShown + 1}</button>
+          {/if}
+        </div>
+        {#if project.moreScreens.length}
+          <p class="help">A rule with "go to the next screen" moves between them, and after the last comes back to the first.</p>
+        {/if}
+        <ScreenEditor bind:project screen={screenShown} />
         <div class="controls inline">
           <ColorPicker bind:value={project.playfieldColor} label="Walls" />
           <ColorPicker bind:value={project.backgroundColor} label="Background" />
@@ -555,7 +594,7 @@
             Play the tune from the Music tab
           </label>
         </div>
-        <RuleCards bind:rules={project.rules} enemyName={project.enemy.name} lives={project.lives} enemyOn={project.enemy.enabled} solidWalls={project.solidWalls} enemyMoves={project.enemy.enabled && project.enemy.behavior !== 'still'} />
+        <RuleCards bind:rules={project.rules} enemyName={project.enemy.name} lives={project.lives} enemyOn={project.enemy.enabled} solidWalls={project.solidWalls} enemyMoves={project.enemy.enabled && project.enemy.behavior !== 'still'} screens={1 + project.moreScreens.length} />
       </div>
     {/if}
   </section>
@@ -853,6 +892,17 @@
     gap: 8px;
     font-size: 14px;
     padding-top: 4px;
+  }
+  .screens {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+  .screens .on {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-text);
   }
   .detail {
     border: 1px solid var(--border);

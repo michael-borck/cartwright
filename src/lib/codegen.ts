@@ -23,6 +23,7 @@ import {
   type Pace,
   GOAL_HEIGHT,
   usesGoal,
+  allScreens,
 } from './project';
 
 /** Limits of the standard kernel's coordinate system. */
@@ -220,6 +221,10 @@ export function generate(project: Project): GeneratedCode {
     const actions = rule.then.filter((action) => {
       // Losing a life when there are none left would loop forever.
       if (rule.when.type === 'no-lives' && action.type === 'lose-life') return false;
+      if (action.type === 'next-screen' && project.moreScreens.length === 0) {
+        warnings.push('"Go to the next screen" was skipped because the game has only one screen. Add one on the Screen tab.');
+        return false;
+      }
       if ((action.type === 'enemy-faster' || action.type === 'enemy-slower') && !enemyMoves) {
         warnings.push(`"Make ${enemyName} faster or slower" was skipped because ${enemyName} does not move by itself.`);
         return false;
@@ -259,6 +264,9 @@ export function generate(project: Project): GeneratedCode {
   /** Speed steps only make sense when the second sprite moves by itself. */
   const changesPace = enemyMoves && (uses('enemy-faster') || uses('enemy-slower'));
   const shoots = uses('shoot');
+  /** Every screen, when a rule moves between them; otherwise only the first is in the game. */
+  const screens = uses('next-screen') ? allScreens(project) : [project.playfield];
+  const manyScreens = screens.length > 1;
   const shotRules = rules.filter((r) => r.when.type === 'shot');
   // The ball draws one pixel left of a sprite at the same x, and its rows sit
   // a little lower (measured in the emulator), so the goal is moved to match.
@@ -312,6 +320,10 @@ export function generate(project: Project): GeneratedCode {
   for (const [i, edge] of edges.entries()) variable(`at${edge}`, i === 0 ? '1 while the player is at that edge of the screen.' : '');
   if (usesFlash) variable('flashleft', 'Frames of white flash still to show.');
   if (placeRules.length) variable('ongoal', '1 while the player is touching the goal.');
+  if (manyScreens) {
+    variable('screennow', `Which screen is up: 0 to ${screens.length - 1}.`);
+    variable('newscreen', '1 when a rule has asked for the next screen this frame.');
+  }
   if (shoots) {
     variable('facing', 'The way the player last moved: 1 up, 2 down, 3 left, 4 right.');
     variable('shotdir', 'The way the shot is flying, as facing, or 0 when there is no shot.');
@@ -418,6 +430,10 @@ export function generate(project: Project): GeneratedCode {
         say(skip);
         break;
       }
+      case 'next-screen':
+        say(` screennow = screennow + 1 : newscreen = 1`);
+        say(` if screennow = ${screens.length} then screennow = 0`);
+        break;
       case 'enemy-faster':
         say(' if pacenow < 4 then pacenow = pacenow + 1');
         break;
@@ -727,7 +743,7 @@ export function generate(project: Project): GeneratedCode {
     dims.push(' rem The six-digit score, two digits in each byte.', ' dim scorehigh = score', ' dim scoremiddle = score+1', ' dim scorelow = score+2');
   }
   if (fine && walls) dims.push(' rem The background bytes, read straight from the Superchip.', ' dim pfbytes = playfield');
-  if (fine && title) dims.push(' rem The same bytes, for writing: a Superchip is written at a different address.', ' dim pfw = playfield-128');
+  if (fine && (title || manyScreens)) dims.push(' rem The same bytes, for writing: a Superchip is written at a different address.', ' dim pfw = playfield-128');
   if (dims.length) {
     say(" rem ---- Names for the game's variables ----");
     for (const d of dims) say(d);
@@ -778,6 +794,10 @@ export function generate(project: Project): GeneratedCode {
     say(` ballx = ${b.x} : bally = ${b.y}`);
   }
   if (shoots) say(' facing = 4 : missile1y = 200');
+  if (manyScreens) {
+    say(' rem Every game starts on the first screen.');
+    say(' screennow = 0 : gosub screen0');
+  }
   if (changesPace) {
     const chosen = PACE_LADDER.indexOf(enemy.pace);
     say(` pacenow = ${chosen}`);
@@ -974,7 +994,19 @@ export function generate(project: Project): GeneratedCode {
     say(`edgehit${edge}`);
     say(` if at${edge} = 1 then goto edgedone${edge}`);
     say(` at${edge} = 1`);
-    for (const rule of edgeRules.filter((r) => r.when.edge === edge)) emitRuleBody(rule);
+    const here = edgeRules.filter((r) => r.when.edge === edge);
+    for (const rule of here) emitRuleBody(rule);
+    if (manyScreens && here.some((r) => r.then.some((a) => a.type === 'next-screen'))) {
+      say(' rem Through the door: come in from the opposite side.');
+      say(
+        {
+          right: ` player0x = ${X_MIN + playerSpeed + 2}`,
+          left: ` player0x = ${X_MAX - playerSpeed - 2}`,
+          top: ` player0y = ${yMax - playerSpeed - 2}`,
+          bottom: ` player0y = ${playerHeight + playerSpeed + 2}`,
+        }[edge],
+      );
+    }
     say(`edgedone${edge}`);
     say();
   }
@@ -1005,6 +1037,14 @@ export function generate(project: Project): GeneratedCode {
     say();
   }
 
+  if (manyScreens) {
+    say(' rem Put up the next screen when a rule asked for it.');
+    say(' if newscreen = 0 then goto screendone');
+    say(' newscreen = 0');
+    screens.forEach((_, i) => say(` if screennow = ${i} then gosub screen${i}`));
+    say('screendone');
+    say();
+  }
   say('draw');
   say(' drawscreen');
   say(' goto main');
@@ -1012,6 +1052,18 @@ export function generate(project: Project): GeneratedCode {
 
   // ---- Subroutines and tables ----
   for (const emit of titleTables) emit();
+  if (manyScreens) {
+    screens.forEach((rows, i) => {
+      if (fine) emitCopy(`screen${i}`, `screenpicture${i}`, backgroundBytes(rows.slice(0, grid.rows)));
+      else {
+        say(` rem Screen ${i + 1}.`);
+        say(`screen${i}`);
+        emitPlayfield(rows);
+        say(' return');
+        say();
+      }
+    });
+  }
   if (noLivesRules.length && uses('lose-life')) {
     say('outoflives');
     for (const rule of noLivesRules) emitRuleBody(rule);

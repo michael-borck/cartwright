@@ -74,8 +74,10 @@ from-scratch tutorial. In order from here:
    use, with a note on any rule part that will not run. **Second batch:**
    a goal (the console's ball) with "reaches the goal" and "move the goal",
    and "make the second sprite faster / slower". **Third batch:** "fire a
-   shot" and "when a shot hits" (player only: missile 1). Still to come:
-   next screen.
+   shot" and "when a shot hits" (player only: missile 1). **Fourth batch:**
+   up to four screens and "go to the next screen" (on an edge rule the
+   player comes in from the opposite side). The limits page now sets out
+   the three steps: cards, then batari Basic, then assembly.
    The line not to cross: no variables, no rules inside rules, no loops.
    A game that needs those has outgrown the cards, and the Code tab is the
    next step, starting from the batari Basic the cards made.
