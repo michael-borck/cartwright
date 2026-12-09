@@ -485,6 +485,14 @@
       it gives hints instead of corrected lines, so you write the fix yourself. It can be wrong. The build
       result is what the compiler really said.
     </p>
+    <p>
+      <strong>Learn by doing</strong>, just above it, is a tutor. It sets you one small task in the program
+      you have open, such as a new colour or a faster sprite. You make the change, press <em>Check my try</em>,
+      and Cartwright builds the program and measures every frame. The tutor reads that result and the lines
+      you changed, says whether it worked and what to look for when you press Play, and offers a hint if not.
+      Its facts come from Cartwright's own notes on each word in your program, the same ones you see when you
+      rest the pointer on a word.
+    </p>
   {:else if current === 'machine'}
     <p>
       Most of what feels odd in Cartwright comes straight from the console. Atari designed it in the

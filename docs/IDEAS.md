@@ -81,11 +81,11 @@ from-scratch tutorial. In order from here:
    The line not to cross: no variables, no rules inside rules, no loops.
    A game that needs those has outgrown the cards, and the Code tab is the
    next step, starting from the batari Basic the cards made.
-4. **AI levels.** One setting: Off, Suggest (proposes a change you accept
+4. **AI levels.** (Done, December 2026.) One setting: Off, Suggest (proposes a change you accept
    or not), Build (today's helper: a whole game from a description), and
    Tutor. The AI only ever writes Cartwright's own project format for the
    visual side, so what it builds always works.
-5. **Tutor.** For batari Basic or assembly. It reads the program open in
+5. **Tutor.** (Done, December 2026: "Learn by doing" on the Code tab, and "Describe the game's design" on the Learn tab.) For batari Basic or assembly. It reads the program open in
    the Code tab, asks the learner to try something rather than writing it
    for them, and uses the build and the timing check to say whether it
    worked. Grounded in reference material, so its 2600 facts are right.
