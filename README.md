@@ -4,10 +4,10 @@ A workshop for making Atari 2600 games, in your browser or as a desktop app.
 Draw and set rules without writing any code, write the code yourself, or mix
 the two. AI help is there if you want it and out of the way if you do not.
 
-**[Try it in your browser](https://retroverse-studios.github.io/cartwright/app/)**, or see the
-[project page](https://retroverse-studios.github.io/cartwright/).
+**[Try it in your browser](https://cartwright.retroverse.studio/app/)**, or see the
+[project page](https://cartwright.retroverse.studio/).
 
-[![Cartwright: a sprite editor beside a running Atari 2600 game](site/img/app.png)](https://retroverse-studios.github.io/cartwright/)
+[![Cartwright: a sprite editor beside a running Atari 2600 game](site/img/app.png)](https://cartwright.retroverse.studio/)
 
 Draw two sprites, paint a screen, set some rules, press **Play**, and your game
 runs on an emulated 2600 right next to the editor. **Download ROM** gives you a
@@ -143,7 +143,7 @@ The desktop app checks for a newer version when it starts, says so in a bar at
 the top, and installs it only when you press the button. Its update files are
 signed with Cartwright's own key.
 
-The [project page](https://retroverse-studios.github.io/cartwright/#get) offers the
+The [project page](https://cartwright.retroverse.studio/#get) offers the
 browser version and a direct download for each platform, and picks out the one
 for the visitor's computer. The links are written into the site when it is
 built, from the newest release (`scripts/site.mjs` and `site/downloads.js`).
@@ -169,7 +169,7 @@ The **Help** tab is the manual. It has a seven-step walkthrough that turns the
 starter game into your own, a plain-words account of every tab and rule, the
 reasons behind the console's limits, a glossary, a list of common problems,
 and links to the guides the 2600 community wrote. A link can open it directly:
-[`/app/#help`](https://retroverse-studios.github.io/cartwright/app/#help).
+[`/app/#help`](https://cartwright.retroverse.studio/app/#help).
 
 The words are in `src/lib/help.ts`. The numbers in them come from the code, and
 `src/lib/help.test.ts` checks the memory table against the code generator, so
