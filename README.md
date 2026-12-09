@@ -58,7 +58,7 @@ app is served under `/app/`.
 ## How it works
 
 ```text
-what you draw ──► batari Basic code ──► batari Basic compiler ──► 4K ROM ──► emulator
+what you draw ──► batari Basic code ──► batari Basic compiler ──► 4K or 8K ROM ──► emulator
  (project data)    (src/lib/codegen.ts)   (batari-basic, in a worker)          (6502.ts, in a worker)
 ```
 
