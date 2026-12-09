@@ -1,6 +1,7 @@
 <script lang="ts">
   // The AI helper: describe a game in words, get a project you can then edit.
   import { AiError, designGame, isReady, loadSettings, modelName, saveSettings } from '../lib/ai';
+  import { forgetKeys, keyPlace, setRemember, type KeyPlace } from '../lib/ai/secrets';
   import { ANTHROPIC_MODELS } from '../lib/ai/models';
   import { OPENAI_PRESETS, listModels } from '../lib/ai/openai-compatible';
   import { addSource, changeDetail, type Project } from '../lib/project';
@@ -16,6 +17,16 @@
   // Open the settings the first time; after that it only moves when the person moves it
   // (it must not snap shut while they are still typing a key).
   let settingsOpen = $state(!isReady(loadSettings()));
+  let place = $state<KeyPlace>(keyPlace());
+  function toggleRemember(on: boolean) {
+    setRemember(on);
+    place = keyPlace();
+  }
+  async function forget() {
+    await forgetKeys();
+    settings.anthropicKey = '';
+    settings.openaiKey = '';
+  }
 
   let idea = $state('');
   let mode = $state<'new' | 'change'>('new');
@@ -199,6 +210,26 @@
     </p>
   {/if}
 
+  <div class="keys">
+    {#if place === 'keychain'}
+      <p class="muted">Keys are kept in this computer's keychain, not in Cartwright's files, and are sent only to the service they belong to.</p>
+    {:else}
+      <label class="check">
+        <input type="checkbox" checked={place === 'browser'} onchange={(e) => toggleRemember((e.currentTarget as HTMLInputElement).checked)} />
+        Remember the key on this computer
+      </label>
+      <p class="muted">
+        {#if place === 'tab'}
+          The key is kept in this tab only and forgotten when you close it. Safest on a shared or school computer.
+        {:else}
+          The key stays in this browser until you forget it. Other pages from the same web address could read it,
+          so use a key with a spending limit, or the desktop app, which keeps keys in the computer's keychain.
+        {/if}
+      </p>
+    {/if}
+    <button type="button" class="quiet small" onclick={forget}>Forget my keys</button>
+  </div>
+
   <p class="muted">
     Your idea, and your game when you ask for a change, are sent to the service you choose and nowhere else.
     Keys are kept only in this browser.
@@ -290,5 +321,10 @@
     height: 1px;
     overflow: hidden;
     clip: rect(0 0 0 0);
+  }
+  .keys {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
   }
 </style>

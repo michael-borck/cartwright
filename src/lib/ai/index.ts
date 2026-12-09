@@ -4,13 +4,14 @@ import { generate } from '../codegen';
 import type { Project } from '../project';
 import { DEFAULT_ANTHROPIC_MODEL } from './models';
 import { OPENAI_PRESETS, askOpenAiCompatible } from './openai-compatible';
+import { getKey, loadKeys, setKey } from './secrets';
 import { AiError, type AskOptions } from './types';
 
 export { AiError } from './types';
 
 export type Provider = 'anthropic' | 'openai';
 
-/** Kept in this browser only. */
+/** The keys are kept apart from the rest: see ./secrets. */
 export interface AiSettings {
   provider: Provider;
   anthropicKey: string;
@@ -33,22 +34,45 @@ export function defaultSettings(): AiSettings {
 
 const SETTINGS_KEY = 'cartwright.ai';
 
-export function loadSettings(): AiSettings {
+/** The settings as saved: everything but the keys, which live in ./secrets. */
+function readSaved(): Partial<AiSettings> {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (raw) return { ...defaultSettings(), ...(JSON.parse(raw) as Partial<AiSettings>) };
+    if (raw) return JSON.parse(raw) as Partial<AiSettings>;
   } catch {
     // No storage, or nothing saved: use the defaults.
   }
-  return defaultSettings();
+  return {};
 }
 
-export function saveSettings(settings: AiSettings): void {
+function writeSaved(settings: AiSettings): void {
+  const { anthropicKey: _a, openaiKey: _o, ...rest } = settings;
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(rest));
   } catch {
     // Not fatal: the settings just won't be remembered.
   }
+}
+
+/**
+ * Run once before the app appears: reads the keys from where they are kept,
+ * and moves any an older version saved with the settings.
+ */
+export async function startAi(): Promise<void> {
+  const saved = readSaved();
+  await loadKeys({ anthropic: saved.anthropicKey, openai: saved.openaiKey });
+  if (saved.anthropicKey !== undefined || saved.openaiKey !== undefined) writeSaved({ ...defaultSettings(), ...saved });
+}
+
+export function loadSettings(): AiSettings {
+  return { ...defaultSettings(), ...readSaved(), anthropicKey: getKey('anthropic'), openaiKey: getKey('openai') };
+}
+
+/** Saves the settings, and any key that changed in its own safe place. */
+export function saveSettings(settings: AiSettings): void {
+  writeSaved(settings);
+  if (settings.anthropicKey.trim() !== getKey('anthropic')) void setKey('anthropic', settings.anthropicKey);
+  if (settings.openaiKey.trim() !== getKey('openai')) void setKey('openai', settings.openaiKey);
 }
 
 export function isReady(settings: AiSettings): boolean {
