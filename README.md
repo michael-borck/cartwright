@@ -23,11 +23,36 @@ Or open the **Code** tab and write batari Basic or assembly language in an
 editor that explains the words under your pointer, marks mistakes as you type,
 and tells you whether your picture would hold steady on a real TV.
 
-> **Status: early prototype.** Today you can draw two sprites, paint the
-> background, and build a small game from "when ... then ..." rule cards with
-> score, lives and sound. You can write batari Basic and 4K assembly programs
-> and run them. There is no step-by-step debugger yet. The desktop app is
-> released for macOS, Windows and Linux, and has been tried on a Mac only.
+## What a game can have
+
+Made on the visual tabs, with no code:
+
+- **Sprites:** the player, and a second sprite that stays still, chases the
+  player or walks back and forth, at three paces. 8 pixels wide, up to 16
+  tall, one colour each.
+- **Screens:** up to four, painted in chunky blocks, with solid or
+  walk-through walls. A *fine* background gives thinner rows on an 8K
+  cartridge with a Superchip.
+- **Rules:** "When ... then ..." cards. When the player touches the second
+  sprite, a shot hits it, its shot hits the player, fire is pressed, time
+  passes, the score reaches a number, the player bumps a wall, reaches an
+  edge or the goal, or the lives run out; then score, lose or gain a life,
+  move a sprite or the goal, change the second sprite's pace, fire a shot,
+  go to the next screen, play a sound, flash the screen or end the game.
+- **Shooting:** the player always can. The second sprite can shoot back when
+  the background keeps thin gaps between its rows (a Screen tab choice: the
+  console has two shots, and joining the rows uses one).
+- **A goal** to reach, score, up to four lives, sound effects, a tune from
+  the Music tab, and a title screen with a menu for difficulty, sound and
+  music.
+
+What is missing: more than two sprites, scrolling, gravity and jumping, and
+touch controls for phones. The Code tab has none of these limits, and
+there is no step-by-step debugger yet.
+
+The browser version always has the newest features. The desktop app is
+released for macOS, Windows and Linux, catches up at each release, and has
+been tried on a Mac only.
 
 ## Run it on your own computer
 
@@ -68,8 +93,10 @@ what you draw ──► batari Basic code ──► batari Basic compiler ──
   the Code tab and carry on by hand.
 - **The hard timing is already solved.** On the 2600 the program has to draw
   the picture line by line in step with the TV beam. Cartwright uses batari
-  Basic's standard, proven display routine (its "kernel"), so your game logic
-  runs in the quiet time between frames and can't break the picture.
+  Basic's standard display routine (its "kernel"), so your game logic runs in
+  the quiet time between frames and can't break the picture. After each build
+  a copy is played for three seconds with the controls pressed, and Cartwright
+  says if any frame ran long.
 - **Everything runs in the browser.** The compiler and emulator run in web
   workers, so there's nothing to install and nothing is sent to a server.
 - **Tests play the game.** `src/lib/headless.ts` runs a ROM in the emulator
@@ -120,8 +147,13 @@ What the editor does for you:
   with a list of things to try changing. A test builds every one.
 - **Saves and opens files**, so your programs are ordinary `.bas` and `.asm`
   files you can use anywhere.
-- **Offers AI, never requires it.** An optional button asks the model you set
-  up on the AI helper tab to explain a program or help fix one.
+- **Offers AI, never requires it.** With a model set up on the AI helper tab:
+  - *Learn by doing*: a tutor sets one small task in your program, you make
+    the change, and it judges your try from the real build, the bytes left
+    and the frame timing. It never writes the code for you. Its facts come
+    from a fact sheet and from the editor's own notes on each word.
+  - *Explain this program* or *Help me fix it*. At the Tutor level the fix
+    is a hint, not corrected lines.
 
 Limits worth knowing: the batari Basic compiler inside is an older build than
 the Random Terrain manual describes (it builds about two thirds of the
@@ -157,16 +189,26 @@ project page so its download buttons point at the new files. Running the
 workflow by hand only checks that signing works. Windows and Linux builds are
 not signed.
 
-## Project files
+## Saving and sharing
 
-**Save project** writes the Sprites, Screen and Rules game to a
-`.cartwright.json` file, and **Open project** reads one back. Without them a
-project lives only in the browser it was made in.
+- **Save project** writes the game to a `.cartwright.json` file, and **Open
+  project** reads one back. Without them a project lives only in the browser
+  it was made in.
+- **Download ROM** saves the cartridge for Stella or a flash cartridge.
+- The **Share** tab makes one HTML file with the emulator and the cartridge
+  inside, which works from an email attachment, a USB stick or any web host:
+  a *play page* (just the game), or a *landing page* with a picture or a GIF
+  recorded from real play, your words, how to play (written from the rules),
+  a download and credits. The AI helper can draft the words.
+- **Credits follow the game.** A sprite or screen copied from another
+  cartridge on the Learn tab, or a design from the AI helper, is recorded and
+  listed in the credits. You choose a licence for the code and for the art;
+  Cartwright's GPL does not reach your game.
 
 ## Help inside the app
 
-The **Help** tab is the manual. It has a seven-step walkthrough that turns the
-starter game into your own, a plain-words account of every tab and rule, the
+The **Help** tab is the manual. It has two walkthroughs, seven steps that turn
+the starter game into your own and ten that build a game from a blank screen, a plain-words account of every tab and rule, the
 reasons behind the console's limits, a glossary, a list of common problems,
 and links to the guides the 2600 community wrote. A link can open it directly:
 [`/app/#help`](https://cartwright.retroverse.studio/app/#help).
@@ -177,19 +219,32 @@ the help cannot quietly go out of date.
 
 ## The AI helper
 
-On the **AI helper** tab you describe a game in your own words ("a treasure
-hunt in a cave, 25 points a coin") and a model sets up the sprites, screen and
-rules. You bring the model:
+Optional, and off unless you set it up. One setting says how much it may do:
 
-- **Claude**, with your own Anthropic API key, or
-- **anything that speaks the OpenAI chat format**: OpenAI, OpenRouter, or a
-  model running on your own computer through Ollama or LM Studio (free and
-  private, but slower and rougher).
+- **Off:** no AI anywhere in Cartwright, and nothing is sent.
+- **Tutor:** answers "how do I...?" with the steps to take in Cartwright's own
+  menus, and gives hints on the Code tab. It never changes your game or
+  writes code for you.
+- **Suggest:** also proposes a game or a change from your description, shows a
+  plain list of what would change, and waits for you to accept it.
+- **Build:** makes or changes the whole game straight away, with an undo.
 
-The model never writes code. It fills in a game description, Cartwright checks
-and repairs it (sprites stuck in walls, rules that do not exist), and tells
-you what it changed. Your idea goes only to the service you choose, and keys
-stay in your browser.
+You bring the model, in either of two API formats:
+
+- **Anthropic-compatible:** Claude with your own Anthropic key, or another
+  service that offers this format (Z.ai, DeepSeek, Moonshot and others).
+- **OpenAI-compatible:** OpenAI, OpenRouter, Z.ai, Moonshot, or a model on your
+  own computer through Ollama or LM Studio (free and private, but slower and
+  rougher).
+
+The settings fill in the address for common services, find the models a
+service offers, and test the connection. A model never writes code for the
+visual side: it fills in a game description, and Cartwright checks and repairs
+it (sprites stuck in walls, rules that do not exist) and says what it changed.
+
+What you ask, and a description of your game, go only to the service you
+choose. In the browser a key stays in the tab until you close it, unless you
+tick *Remember*; the desktop app keeps keys in the computer's keychain.
 
 ## The Learn tab
 
@@ -205,7 +260,8 @@ Open any Atari 2600 cartridge file (or your own game) to see how it works:
 - **The program:** the cartridge turned back into assembly language, with the
   console's registers named and described. It is a best effort, not the
   original source: code it could not follow is shown as data.
-- **Ask an AI model** (optional) for a longer explanation.
+- **Ask an AI model** (optional) to explain the program, or to describe the
+  game's design for ideas, ending with an idea for a game of your own.
 
 Cartwright ships no games and does not check who owns a file you open. Looking
 inside a game to learn is generally fine; Atari 2600 games are still under
@@ -214,39 +270,38 @@ permission.
 
 ## Roadmap
 
-Done so far: sprite and screen editors, solid walls, a second sprite that can
-chase or patrol, rule cards (touch, fire button, timers, lives running out),
-score, lives, sound effects, meters for cartridge space and game memory, the
-AI helper, the Learn tab, and the Help tab with its walkthrough.
+Done: the visual tabs and rule cards above, the Music, Code, Learn, Share and
+Help tabs, the AI levels and tutor, and a desktop app that updates itself.
 
-Also done: the Music tab, the Code tab, project files, a desktop app that
-updates itself, and direct downloads on the project page.
+Next, roughly in order:
 
-Next, in order:
-
-1. Rebuild current batari Basic for the browser, so the Code tab accepts
+1. **Squeeze:** show where a program's cartridge space and frame time go, and
+   suggest savings. The way past batari Basic's limits is a one-way
+   "continue in assembly" from the code it generated.
+2. Rebuild current batari Basic for the browser, so the Code tab accepts
    everything the manual describes.
-2. A debugger for the Code tab: pause, step, and watch memory and variables.
-3. An MCP server, so your own AI assistant can drive Cartwright.
-4. More game on the visual side: shooting, more rule types, several screens,
-   a title screen.
-5. A signed installer for Windows.
+3. A debugger for the Code tab: pause, step, and watch memory and variables.
+4. An MCP server, so your own AI assistant can drive Cartwright.
+5. Cartwright's own display code, for games that need more than the fine
+   background gives.
+6. A signed installer for Windows.
 
-Ideas parked for later, with the reasoning behind them, are in
-[docs/IDEAS.md](docs/IDEAS.md). The original idea, an assembly code generator
-with a cycle checker, is also in [docs/](docs/). It may return as an
-"advanced" engine.
+The reasoning behind these, and ideas parked for later, are in
+[docs/IDEAS.md](docs/IDEAS.md).
 
 ## Credits and licence
 
-Cartwright is free software under the [GPL-3.0](LICENSE).
+Cartwright is free software under the [GPL-3.0](LICENSE), because it carries
+batari-basic-js, which is under that licence. The GPL covers Cartwright, not
+the games you make with it: batari Basic's terms let you license a game
+however you like.
 
-It stands on the shoulders of giants: batari Basic (Fred Quimby and
-contributors), the DASM assembler, batari-basic-js (Haroldo O. Pinheiro), the
+It runs on batari Basic (Fred Quimby and contributors), the DASM assembler, batari-basic-js (Haroldo O. Pinheiro), the
 6502.ts emulator (Christian Speckner), and the people who worked out how to
 program this machine and wrote it down. The full list, with licences and a
 short history of the 2600 homebrew scene, is in
-[ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md).
+[ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md), along with who made Cartwright and
+how: with generative AI models, reviewed, edited and approved by the author.
 
 Atari and Atari 2600 are trademarks of Atari Interactive, Inc. Cartwright is
 not affiliated with or endorsed by Atari.
